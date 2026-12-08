@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FormCheck | 운동 영상 분석</title>
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <a href="./" class="brand"><span class="brand-mark" aria-hidden="true"></span>FormCheck</a>
+      <span class="top-label">운동 영상 분석</span>
+      <button id="enter-history" class="top-action" type="button">운동 기록</button>
+    </div>
+  </header>
+  <main id="main">
+    <div id="file-mode">
+    <section class="intro" id="intro">
+      <div class="panel-title">
+        <h1>운동 영상을 분석하세요</h1>
+        <button id="enter-live" type="button">실시간 코칭</button>
+      </div>
+      <p>운동을 선택하고 영상을 불러오면 반복 구간과 관절 움직임을 확인할 수 있습니다.</p>
+    </section>
+    <section class="report-heading" id="report-heading" aria-labelledby="report-title" hidden>
+      <div>
+        <h1 id="report-title" tabindex="-1">분석 결과</h1>
+        <p id="report-exercise"></p>
+      </div>
+      <div id="result-status" class="report-stats"></div>
+    </section>
+    <div class="workspace" id="workspace">
+      <section class="panel setup" id="setup" aria-labelledby="input-title">
+        <h2 id="input-title">운동 영상</h2>
+        <div class="setup-fields">
+          <div>
+            <label for="exercise" class="file-label">운동</label>
+            <select id="exercise" aria-describedby="guide">
+              <option value="squat">맨몸 스쿼트</option>
+              <option value="pushup">푸시업</option>
+              <option value="lunge">포워드 런지</option>
+              <option value="bridge">글루트 브리지</option>
+              <option value="calf">카프 레이즈</option>
+            </select>
+            <p id="guide" class="hint">카메라를 고정하고 측면에서 전신을 촬영하세요. 서 있는 자세부터 담아주세요.</p>
+          </div>
+          <div>
+            <label for="file" class="file-label">영상 선택</label>
+            <input id="file" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" aria-describedby="file-hint">
+            <p id="file-hint" class="hint">MP4, WebM, MOV · 2~60초 · 최대 100 MB</p>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="analyze" class="primary" type="button" disabled>분석 시작</button>
+          <button id="cancel" type="button" hidden>취소</button>
+        </div>
+        <progress id="progress" max="1" value="0" aria-label="분석 진행률" hidden></progress>
+        <p id="status" role="status" class="hint">선택한 영상은 이 브라우저에서 처리합니다.</p>
+      </section>
+      <section class="panel media" id="preview" aria-labelledby="preview-title" hidden>
+        <div class="panel-title">
+          <h2 id="preview-title">영상</h2>
+          <div class="video-actions">
+            <button id="overlay-toggle" type="button" aria-pressed="true" hidden>관절 표시</button>
+            <button id="change-setup" type="button" aria-controls="setup" aria-expanded="false" hidden>영상 바꾸기</button>
+          </div>
+        </div>
+        <div class="stage">
+          <div class="picture">
+            <video id="video" playsinline preload="metadata"></video>
+            <canvas id="overlay" aria-hidden="true"></canvas>
+            <span id="file-pose-status" class="pose-status" hidden><span class="pose-status-text"></span></span>
+          </div>
+        </div>
+        <div class="playback" id="playback">
+          <button id="play" type="button">재생</button>
+          <label class="sr-only" for="seek">영상 위치</label>
+          <input id="seek" type="range" min="0" max="0" step="0.01" value="0">
+          <output id="time">0.00초</output>
+        </div>
+        <section id="timeline" aria-labelledby="timeline-title" hidden>
+          <h3 id="timeline-title">시간별 관절 각도</h3>
+          <p class="timeline-key hint"></p>
+          <div class="timeline-chart">
+            <canvas role="img"></canvas>
+            <span class="timeline-active" aria-hidden="true" hidden></span>
+            <span class="timeline-cursor" aria-hidden="true"></span>
+          </div>
+          <p class="hint">그래프 또는 영상 위치 슬라이더로 해당 장면을 볼 수 있습니다.</p>
+        </section>
+      </section>
+      <section id="result-panel" class="panel results" aria-labelledby="results-title" hidden>
+        <div class="panel-title">
+          <h2 id="results-title">반복 결과</h2>
+        </div>
+        <div class="history-actions record-save">
+          <label>기록 날짜 <input id="file-record-day" type="date" required></label>
+          <button id="save-file-report" type="button">캘린더에 저장</button>
+          <button id="file-open-record" type="button" hidden>저장한 날짜 보기</button>
+        </div>
+        <p id="file-save-status" class="hint" role="status"></p>
+        <div id="result"></div>
+      </section>
+    </div>
+    </div>
+    <section id="live-mode" class="live-mode" aria-labelledby="live-title" hidden>
+      <header class="report-heading">
+        <div>
+          <h1 id="live-title" tabindex="-1">실시간 코칭</h1>
+          <p>맨몸 스쿼트 · 측면에서 한 사람을 촬영합니다</p>
+        </div>
+        <button id="exit-live" type="button">영상 파일 분석</button>
+      </header>
+      <div class="live-grid">
+        <section class="panel" aria-labelledby="live-video-title">
+          <h2 id="live-video-title">카메라</h2>
+          <p class="hint">머리 위와 발 아래에 여백을 두세요. 화면은 이 브라우저에서 처리합니다.</p>
+          <form id="live-plan" class="live-plan">
+            <label>목표 세트 <input id="live-target-sets" type="number" min="1" max="20" value="3" required></label>
+            <label>세트당 목표 반복 <input id="live-target-reps" type="number" min="1" max="100" value="8" required></label>
+            <label>세트 사이 휴식(초) <input id="live-rest-seconds" type="number" min="0" max="600" value="60" required></label>
+            <button id="save-live-plan" type="button">목표 저장</button>
+            <p id="save-plan-status" class="hint" role="status"></p>
+          </form>
+          <form id="live-routines" class="live-plan" aria-label="운동 루틴">
+            <label>저장한 루틴 <select id="live-routine"><option value="">루틴 선택</option></select></label>
+            <button id="load-live-routine" type="button" disabled>루틴 불러오기</button>
+            <button id="edit-live-routine" type="button" disabled>루틴 수정</button>
+            <button id="delete-live-routine" type="button" disabled>루틴 삭제</button>
+            <label>루틴 이름 <input id="live-routine-name" type="text" maxlength="40" required></label>
+            <button id="save-live-routine" type="submit">루틴 저장</button>
+            <button id="cancel-live-routine-edit" type="button" hidden>수정 취소</button>
+            <p id="live-routine-status" class="hint" role="status"></p>
+          </form>
+          <div class="live-plan">
+            <label>이번 세트 장비
+              <select id="live-equipment">
+                <option value="맨몸">맨몸</option>
+                <option value="덤벨">덤벨</option>
+                <option value="바벨">바벨</option>
+                <option value="케틀벨">케틀벨</option>
+                <option value="머신">머신</option>
+                <option value="기타">기타</option>
+              </select>
+            </label>
+            <label>총 중량(kg) <input id="live-load-kg" type="number" min="0" max="1000" step="0.01" disabled></label>
+          </div>
+          <div id="live-preview" class="stage" hidden>
+            <div class="picture">
+              <video id="live-video" muted playsinline></video>
+              <canvas id="live-overlay" aria-hidden="true"></canvas>
+              <span id="live-pose-status" class="pose-status"><span class="pose-status-text"></span></span>
+            </div>
+          </div>
+          <div class="actions">
+            <button id="live-start" type="button" class="primary">카메라 켜기</button>
+            <button id="live-finish" type="button" hidden>세트 종료</button>
+          </div>
+          <div id="live-rest" class="actions" hidden>
+            <span id="live-rest-countdown" role="timer"></span>
+            <button id="live-skip-rest" type="button">휴식 건너뛰기</button>
+          </div>
+          <p id="live-rest-status" class="hint" role="status"></p>
+        </section>
+        <section class="panel live-coaching" aria-labelledby="live-guide-title">
+          <h2 id="live-guide-title">코칭 안내</h2>
+          <p id="live-plan-status" class="hint" aria-live="polite"></p>
+          <p id="live-count-region" class="live-count" hidden>완료 반복 <output id="live-count" aria-live="polite">0회</output></p>
+          <p id="live-warning" class="live-warning" hidden>깊이 범위 확인</p>
+          <p id="live-status" role="status">카메라를 켜면 브라우저에서 자세를 확인합니다.</p>
+          <div id="live-summary" class="review-callout" hidden>
+            <h3>세트 요약</h3>
+            <p id="live-summary-count"></p>
+            <p id="live-next" class="hint"></p>
+            <ol id="live-set-list" class="live-set-list"></ol>
+            <div class="history-actions record-save">
+              <label>기록 날짜 <input id="live-record-day" type="date" required></label>
+              <button id="live-save" type="button">캘린더에 저장</button>
+              <button id="live-open-record" type="button" hidden>저장한 날짜 보기</button>
+            </div>
+            <p id="live-save-status" class="hint" role="status"></p>
+          </div>
+        </section>
+      </div>
+    </section>
+    <section id="history-mode" aria-labelledby="history-title" hidden>
+      <header class="report-heading">
+        <div><h1 id="history-title" tabindex="-1">운동 기록</h1><p>날짜를 선택해 저장한 세트와 영상 분석 내용을 확인하세요.</p></div>
+        <button id="exit-history" type="button">분석 화면으로</button>
+      </header>
+      <div class="history-grid">
+        <section class="panel" aria-labelledby="calendar-title">
+          <div class="panel-title">
+            <h2 id="calendar-title">캘린더</h2>
+            <input id="history-month" type="month" aria-label="운동 기록 월 선택">
+          </div>
+          <div id="history-calendar" class="history-calendar"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-title">
+            <h2>기록 상세</h2>
+            <div class="history-actions">
+              <button id="history-download" type="button">전체 CSV 다운로드</button>
+              <button id="history-email" type="button">메일로 공유</button>
+            </div>
+          </div>
+          <p id="history-share-status" class="hint" role="status"></p>
+          <div id="history-report"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

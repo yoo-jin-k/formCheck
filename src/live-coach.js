@@ -1,0 +1,162 @@
+import { exercises } from './exercises.js';
+import { createRepetitionTracker } from './squat.js';
+
+const readySeconds = .5;
+const holdSeconds = .35;
+const depthTolerance = .20;
+const cueSeconds = .25;
+
+const holdMessages = {
+  '사람 미검출': '카메라 앞으로 돌아와 전신이 보이게 해주세요.',
+  '몸통 방향 추정 불안정': '머리 위와 발 아래에 여백이 생기도록 한 걸음 물러나 주세요.',
+  '여러 사람 감지': '운동하는 사람 한 명만 화면에 들어오게 해주세요.',
+  '필수 관절 가림·잘림 또는 낮은 신뢰도': '몸이 잘리지 않도록 한 걸음 물러나고, 측면에서 다리가 보이게 해주세요.',
+};
+
+export function createLiveCoach() {
+  const tracker = createRepetitionTracker(exercises.squat);
+  let readySince;
+  let readyPosition;
+  let missingSince;
+  let holdAnnounced = false;
+  let needsStanding = false;
+  let previousTime;
+  let targetDepth;
+  let shallower = 0;
+  let count = 0;
+  let held = 0;
+  let cue;
+  let warning = false;
+  let warningReason;
+  let highlightDepth = false;
+  let beyondSince;
+  let phase = 'positioning';
+  let matched = false;
+  let frameHeld = false;
+  let firstTime;
+  let activeHold;
+  let activeWarning;
+  const events = [];
+
+  function event(kind, start, end, message) {
+    const entry = { kind, start: Math.max(0, start - firstTime), end: Math.max(0, end - firstTime), message };
+    events.push(entry);
+    return entry;
+  }
+
+  function report() {
+    return { count: phase === 'positioning' ? null : count, events: events.map(entry => ({ ...entry })) };
+  }
+
+  function read() {
+    return { phase, count, shallower, held, cue, warning, warningReason: warning ? warningReason : undefined,
+      highlightDepth, targetDepth, matched, frameHeld, reacquiring: needsStanding };
+  }
+
+  function push(frame) {
+    highlightDepth = false;
+    frameHeld = false;
+    firstTime ??= frame.time;
+    if (previousTime !== undefined && frame.time - previousTime > .375) {
+      tracker.push({ time: frame.time, angle: null, reason: '영상 프레임 끊김' });
+      readySince = undefined;
+      beyondSince = undefined;
+      needsStanding = true;
+    }
+    previousTime = frame.time;
+    if (!frame.position || frame.angle === null || frame.reason) {
+      warning = false;
+      matched = false;
+      frameHeld = true;
+      activeWarning = undefined;
+      tracker.push(frame);
+      beyondSince = undefined;
+      missingSince ??= frame.time;
+      needsStanding = true;
+      readySince = undefined;
+      if (frame.time - missingSince >= holdSeconds) {
+        if (!holdAnnounced) {
+          held += 1;
+          activeHold = event('판단 보류', missingSince, frame.time, frame.reason ?? '관절 확인 필요');
+        } else if (activeHold) {
+          activeHold.end = frame.time - firstTime;
+        }
+        holdAnnounced = true;
+        cue = holdMessages[frame.reason] ?? '머리와 발끝이 모두 보이도록 카메라 위치를 확인해주세요.';
+        phase = phase === 'positioning' ? phase : 'holding';
+      }
+      return read();
+    }
+    activeHold = undefined;
+    missingSince = undefined;
+    holdAnnounced = false;
+    if (phase === 'positioning' || needsStanding) {
+      warning = false;
+      const standing = frame.angle >= 145;
+      if (!standing) {
+        readySince = undefined;
+        cue = '시작 기준을 잡을 수 있도록 잠시 똑바로 서주세요.';
+        return read();
+      }
+      if (readySince === undefined || Math.abs(frame.position.hipY - readyPosition) > frame.position.span * .035) {
+        readySince = frame.time;
+        readyPosition = frame.position.hipY;
+      }
+      cue = '전신이 보이는 상태에서 잠시 서주세요.';
+      if (frame.time - readySince < readySeconds) return read();
+      const resumed = phase !== 'positioning';
+      phase = 'active';
+      needsStanding = false;
+      cue = resumed ? '관절을 다시 확인했어요. 스쿼트를 이어서 하세요.' : '준비됐어요. 스쿼트를 시작하세요.';
+    }
+    const repetition = tracker.push(frame);
+    if (repetition) {
+      warning = false;
+      matched = false;
+      beyondSince = undefined;
+      count += 1;
+      if (targetDepth === undefined) {
+        targetDepth = repetition.depth;
+        cue = '첫 반복을 기준 깊이로 잡았어요.';
+      } else if (repetition.depth < targetDepth * (1 - depthTolerance)) {
+        shallower += 1;
+        warning = true;
+        warningReason = '첫 반복보다 얕음';
+        event('깊이 경고', repetition.start, repetition.end, warningReason);
+        cue = '첫 반복보다 얕았어요. 같은 깊이가 목표라면 다음 반복에서 깊이를 맞춰보세요.';
+      } else if (repetition.depth > targetDepth * (1 + depthTolerance)) {
+        warning = true;
+        warningReason = '첫 반복보다 깊음';
+        if (activeWarning) activeWarning.end = repetition.end - firstTime;
+        else event('깊이 경고', repetition.start, repetition.end, warningReason);
+        cue = '첫 반복보다 더 깊었어요. 같은 깊이가 목표라면 첫 반복의 범위에 맞춰보세요.';
+      } else {
+        matched = true;
+        cue = '첫 반복과 비슷한 깊이예요.';
+      }
+      event('완료 반복', repetition.start, repetition.end, repetition.feedback);
+      activeWarning = undefined;
+    } else if (targetDepth !== undefined && tracker.currentDepth() > targetDepth * (1 + depthTolerance)) {
+      beyondSince ??= frame.time;
+      if (frame.time - beyondSince >= cueSeconds) {
+        warning = true;
+        warningReason = '첫 반복보다 깊음';
+        highlightDepth = true;
+        matched = false;
+        activeWarning ??= event('깊이 경고', beyondSince, frame.time, warningReason);
+        activeWarning.end = frame.time - firstTime;
+        cue = '첫 반복보다 깊어졌어요. 같은 깊이가 목표라면 이제 일어서 보세요.';
+      }
+    } else {
+      if (beyondSince !== undefined && warning) {
+        warning = false;
+        matched = true;
+        cue = '기준 깊이 범위로 돌아왔어요.';
+      }
+      beyondSince = undefined;
+    }
+    return read();
+  }
+
+  return { push, read, report };
+}

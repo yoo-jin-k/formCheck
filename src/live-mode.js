@@ -1,0 +1,386 @@
+import { startLiveCamera, cameraErrorMessage } from './live-camera.js';
+import { createLiveCoach } from './live-coach.js';
+import { drawPose } from './overlay.js';
+import { dayKey, deleteRoutine, eventsWithRepetition, formatSetEquipment, listRoutines, loadPlan, savePlan, saveRoutine, saveWorkout } from './workout-records.js';
+import { displayPoseStatus, livePoseStatus } from './pose-status.js';
+
+const squatDepthJoints = [23, 24, 25, 26, 27, 28];
+
+export function mountLiveMode(root, { onExit, onOpenRecord }) {
+  const get = id => root.querySelector(`#${id}`);
+  const video = get('live-video');
+  const overlay = get('live-overlay');
+  const start = get('live-start');
+  const finish = get('live-finish');
+  const status = get('live-status');
+  const warningLabel = get('live-warning');
+  const summary = get('live-summary');
+  const count = get('live-count');
+  const countRegion = get('live-count-region');
+  const preview = get('live-preview');
+  const poseStatus = get('live-pose-status');
+  const targetSets = get('live-target-sets');
+  const targetReps = get('live-target-reps');
+  const restSeconds = get('live-rest-seconds');
+  const equipment = get('live-equipment');
+  const load = get('live-load-kg');
+  const rest = get('live-rest');
+  const countdown = get('live-rest-countdown');
+  const skipRest = get('live-skip-rest');
+  const restStatus = get('live-rest-status');
+  const planStatus = get('live-plan-status');
+  const saveGoal = get('save-live-plan');
+  const routineSelect = get('live-routine');
+  const routineName = get('live-routine-name');
+  const loadRoutine = get('load-live-routine');
+  const editRoutine = get('edit-live-routine');
+  const removeRoutine = get('delete-live-routine');
+  const cancelEdit = get('cancel-live-routine-edit');
+  const saveRoutineButton = get('save-live-routine');
+  const routineStatus = get('live-routine-status');
+  let routines = listRoutines(window.localStorage);
+  let editingName = null;
+  let planBeforeEdit;
+  const savedGoal = loadPlan(window.localStorage);
+  function applyPlan(goal) {
+    targetSets.value = goal.sets;
+    targetReps.value = goal.reps;
+    restSeconds.value = goal.restSeconds ?? restSeconds.defaultValue;
+  }
+  if (savedGoal) applyPlan(savedGoal);
+  const save = get('live-save');
+  const saveStatus = get('live-save-status');
+  const recordDay = get('live-record-day');
+  const openRecord = get('live-open-record');
+  let savedDay;
+  recordDay.value = dayKey();
+  const sets = [];
+  let session;
+  let plan;
+  let restInterval;
+
+  function clearRest() {
+    clearInterval(restInterval);
+    restInterval = undefined;
+    rest.hidden = true;
+    start.disabled = false;
+    restStatus.textContent = '';
+  }
+
+  function finishRest() {
+    const focusWasOnSkip = document.activeElement === skipRest;
+    clearRest();
+    restStatus.textContent = '다음 세트를 시작할 수 있습니다.';
+    if (focusWasOnSkip) start.focus();
+  }
+
+  function startRest() {
+    if (!plan.restSeconds) return;
+    const deadline = performance.now() + plan.restSeconds * 1000;
+    function tick() {
+      const seconds = Math.ceil((deadline - performance.now()) / 1000);
+      if (seconds <= 0) {
+        finishRest();
+        return;
+      }
+      const minutes = Math.floor(seconds / 60);
+      const remainder = String(seconds % 60).padStart(2, '0');
+      const label = `남은 휴식 ${minutes}:${remainder}`;
+      if (countdown.textContent !== label) countdown.textContent = label;
+    }
+    rest.hidden = false;
+    start.disabled = true;
+    tick();
+    restInterval = setInterval(tick, 250);
+    skipRest.focus();
+  }
+  skipRest.addEventListener('click', finishRest);
+
+  function readPlan() {
+    if (!targetSets.reportValidity() || !targetReps.reportValidity() || !restSeconds.reportValidity()) return null;
+    return { sets: targetSets.valueAsNumber, reps: targetReps.valueAsNumber, restSeconds: restSeconds.valueAsNumber };
+  }
+
+  function showPlan(completed = 0) {
+    const planned = plan?.sets ?? targetSets.value;
+    const reps = plan?.reps ?? targetReps.value;
+    const goal = session && completed >= Number(reps) ? ' · 반복 목표 달성' : '';
+    const progress = session
+      ? `진행 ${sets.length + 1} / ${planned}세트 · 목표 ${reps}회`
+      : `완료 ${sets.length} / ${planned}세트 · 세트당 목표 ${reps}회`;
+    if (planStatus.textContent !== progress + goal) planStatus.textContent = progress + goal;
+    const locked = Boolean(session || sets.length);
+    targetSets.disabled = targetReps.disabled = restSeconds.disabled = locked;
+    saveGoal.disabled = locked || editingName !== null;
+    routineName.disabled = saveRoutineButton.disabled = locked;
+    routineSelect.disabled = locked || editingName !== null || !routines.length;
+    loadRoutine.disabled = editRoutine.disabled = removeRoutine.disabled = routineSelect.disabled || !routineSelect.value;
+    equipment.disabled = Boolean(session || (plan && sets.length >= plan.sets));
+    load.disabled = equipment.disabled || equipment.value === '맨몸';
+  }
+
+  function setStatus(message) {
+    if (status.textContent !== message) status.textContent = message;
+  }
+
+  function stop() {
+    clearRest();
+    const current = session;
+    session = undefined;
+    current?.controller.abort();
+    preview.hidden = true;
+    start.hidden = Boolean(plan && sets.length >= plan.sets);
+    finish.hidden = true;
+    drawPose(overlay, null);
+    warningLabel.hidden = true;
+    delete status.dataset.warning;
+    delete status.dataset.phase;
+    if (!sets.length) plan = undefined;
+    showPlan();
+  }
+
+  function updateSummary(setRecord, held) {
+    sets.push(setRecord);
+    showPlan();
+    summary.hidden = false;
+    save.disabled = false;
+    recordDay.disabled = false;
+    const complete = sets.length >= plan.sets;
+    const measured = setRecord.count === null ? '집계 불가' : `완료 ${setRecord.count}회`;
+    get('live-summary-count').textContent = `${measured} · 판단 보류 ${held}구간`;
+    get('live-next').textContent = complete
+      ? '목표 세트를 모두 진행했습니다. 오늘 운동 기록에 저장할 수 있습니다.'
+      : held ? '다음 세트는 머리와 발끝이 모두 보이는 측면에서 시작해보세요.'
+      : '다음 세트도 같은 위치에서 시작해 반복 깊이를 맞춰보세요.';
+    const list = get('live-set-list');
+    list.replaceChildren(...sets.map((set, index) => {
+      const item = document.createElement('li');
+      const warnings = eventsWithRepetition(set.events).filter(event => event.kind === '깊이 경고');
+      item.textContent = `${index + 1}세트 · ${formatSetEquipment(set)} · ${set.count === null ? '집계 불가' : `${set.count}회`} · 깊이 경고 ${warnings.length}건`;
+      if (warnings.length) {
+        const list = item.appendChild(document.createElement('ul'));
+        for (const warning of warnings) {
+          const reason = warning.repetition ? `${warning.repetition}회차 · ${warning.message}` : warning.message;
+          list.appendChild(document.createElement('li')).textContent = reason;
+        }
+      }
+      return item;
+    }));
+    start.textContent = '다음 세트 시작';
+    start.hidden = complete;
+    if (complete) save.focus();
+    else if (plan.restSeconds) startRest();
+    else start.focus();
+  }
+
+  get('live-plan').addEventListener('submit', event => {
+    event.preventDefault();
+    if (!start.hidden) start.click();
+  });
+  function renderRoutines(selected = '') {
+    routineSelect.replaceChildren(new Option('루틴 선택', ''), ...routines.map(({ name }) => new Option(name, name)));
+    routineSelect.value = selected;
+    showPlan();
+  }
+  routineSelect.addEventListener('change', () => showPlan());
+  function finishEdit() {
+    editingName = null;
+    planBeforeEdit = undefined;
+    routineName.value = '';
+    saveRoutineButton.textContent = '루틴 저장';
+    cancelEdit.hidden = true;
+    showPlan();
+  }
+  editRoutine.addEventListener('click', () => {
+    if (editRoutine.disabled) return;
+    const routine = routines.find(({ name }) => name === routineSelect.value);
+    if (!routine) return;
+    editingName = routine.name;
+    planBeforeEdit = { sets: targetSets.value, reps: targetReps.value, restSeconds: restSeconds.value };
+    routineName.value = routine.name;
+    applyPlan(routine.plan);
+    saveRoutineButton.textContent = '변경 저장';
+    cancelEdit.hidden = false;
+    routineStatus.textContent = '이름이나 목표 설정을 바꾼 뒤 변경 저장을 누르세요.';
+    showPlan();
+    routineName.focus();
+  });
+  cancelEdit.addEventListener('click', () => {
+    if (!planBeforeEdit) return;
+    applyPlan(planBeforeEdit);
+    finishEdit();
+    routineStatus.textContent = '루틴 수정을 취소했습니다.';
+    editRoutine.focus();
+  });
+  removeRoutine.addEventListener('click', () => {
+    if (removeRoutine.disabled) return;
+    const name = routineSelect.value;
+    if (!window.confirm(`“${name}” 루틴을 삭제하시겠습니까?`)) return;
+    try {
+      deleteRoutine(window.localStorage, name);
+      routines = listRoutines(window.localStorage);
+      renderRoutines();
+      routineStatus.textContent = `${name} 루틴을 삭제했습니다.`;
+      (routineSelect.disabled ? routineName : routineSelect).focus();
+    } catch (error) {
+      routineStatus.textContent = error instanceof RangeError ? error.message : '루틴을 삭제할 수 없습니다.';
+    }
+  });
+  loadRoutine.addEventListener('click', () => {
+    const routine = routines.find(({ name }) => name === routineSelect.value);
+    if (!routine || loadRoutine.disabled) return;
+    applyPlan(routine.plan);
+    showPlan();
+    routineStatus.textContent = `${routine.name} 루틴을 불러왔습니다.`;
+  });
+  get('live-routines').addEventListener('submit', event => {
+    event.preventDefault();
+    if (saveRoutineButton.disabled) return;
+    const goal = readPlan();
+    if (!goal || !routineName.reportValidity()) return;
+    try {
+      const name = saveRoutine(window.localStorage, routineName.value, goal, editingName);
+      routines = listRoutines(window.localStorage);
+      finishEdit();
+      renderRoutines(name);
+      routineStatus.textContent = `${name} 루틴을 저장했습니다.`;
+    } catch (error) {
+      routineStatus.textContent = error instanceof RangeError ? error.message : '루틴을 저장할 수 없습니다. 브라우저 저장 공간을 확인해주세요.';
+    }
+  });
+  saveGoal.addEventListener('click', () => {
+    if (saveGoal.disabled) return;
+    const goal = readPlan();
+    if (!goal) return;
+    const note = get('save-plan-status');
+    try {
+      savePlan(window.localStorage, goal);
+      note.textContent = '다음 운동에도 쓸 목표를 저장했습니다.';
+    } catch {
+      note.textContent = '목표를 저장할 수 없습니다. 브라우저 저장 공간을 확인해주세요.';
+    }
+  });
+  targetSets.addEventListener('input', () => showPlan());
+  targetReps.addEventListener('input', () => showPlan());
+  equipment.addEventListener('change', () => {
+    load.value = '';
+    showPlan();
+  });
+  renderRoutines();
+
+  start.addEventListener('click', () => {
+    if (session || start.disabled || !load.reportValidity()) return;
+    if (editingName !== null) {
+      routineStatus.textContent = '루틴 변경을 저장하거나 수정을 취소한 뒤 운동을 시작하세요.';
+      saveRoutineButton.focus();
+      return;
+    }
+    plan ??= readPlan();
+    if (!plan || sets.length >= plan.sets) return;
+    clearRest();
+    const current = {
+      controller: new AbortController(),
+      coach: createLiveCoach(),
+      equipment: equipment.value,
+      loadKg: load.disabled || load.value === '' ? null : load.valueAsNumber,
+    };
+    session = current;
+    count.textContent = '0회';
+    countRegion.hidden = false;
+    summary.hidden = true;
+    saveStatus.textContent = '';
+    openRecord.hidden = true;
+    if (!sets.length) recordDay.value = dayKey();
+    displayPoseStatus(poseStatus, 'preparing');
+    start.hidden = true;
+    finish.hidden = false;
+    finish.textContent = '카메라 닫기';
+    showPlan();
+    finish.focus();
+    startLiveCamera({
+      video,
+      signal: current.controller.signal,
+      onStatus: setStatus,
+      onPreview() { preview.hidden = false; },
+      onFrame(frame, connections, width, height) {
+        if (session !== current) return;
+        finish.textContent = '세트 종료';
+        if (overlay.width !== width || overlay.height !== height) {
+          overlay.width = width;
+          overlay.height = height;
+        }
+        const next = current.coach.push(frame);
+        drawPose(overlay, frame.pose, connections, next.highlightDepth ? squatDepthJoints : []);
+        displayPoseStatus(poseStatus, livePoseStatus(next), next.warningReason);
+        warningLabel.hidden = !next.warning;
+        status.dataset.warning = String(next.warning);
+        const measured = `${next.count}회`;
+        if (count.textContent !== measured) count.textContent = measured;
+        if (next.cue) setStatus(next.cue);
+        status.dataset.phase = next.phase;
+        showPlan(next.count);
+      },
+      onError(error) {
+        if (session !== current) return;
+        stop();
+        summary.hidden = !sets.length;
+        countRegion.hidden = true;
+        setStatus(error.name === 'CameraUnavailable' ? error.message : cameraErrorMessage(error));
+        start.focus();
+      },
+    });
+  });
+
+  finish.addEventListener('click', () => {
+    if (!session) return;
+    const { held, targetDepth } = session.coach.read();
+    const setRecord = { ...session.coach.report(), equipment: session.equipment, loadKg: session.loadKg };
+    const currentPlan = plan;
+    stop();
+    if (targetDepth === undefined && !held) {
+      countRegion.hidden = true;
+      summary.hidden = !sets.length;
+      setStatus('카메라를 닫았습니다.');
+      start.focus();
+      return;
+    }
+    plan = currentPlan;
+    setStatus('세트를 종료했습니다.');
+    updateSummary(setRecord, held);
+  });
+
+  save.addEventListener('click', () => {
+    if (!sets.length || session || !recordDay.reportValidity()) return;
+    try {
+      const record = saveWorkout(window.localStorage, {
+        exercise: '맨몸 스쿼트', source: '실시간 코칭',
+        targetSets: plan.sets, targetReps: plan.reps, sets,
+      }, new Date(), recordDay.value);
+      clearRest();
+      sets.length = 0;
+      plan = undefined;
+      save.disabled = recordDay.disabled = true;
+      savedDay = record.day;
+      openRecord.hidden = false;
+      saveStatus.textContent = `${savedDay} 운동 기록에 저장했습니다.`;
+      openRecord.focus();
+      start.hidden = false;
+      start.textContent = '새 운동 시작';
+      showPlan();
+    } catch {
+      saveStatus.textContent = '운동 기록을 저장할 수 없습니다. 브라우저 저장 공간을 확인해주세요.';
+    }
+  });
+  openRecord.addEventListener('click', () => onOpenRecord(savedDay));
+
+  get('exit-live').addEventListener('click', () => {
+    stop();
+    countRegion.hidden = true;
+    summary.hidden = !sets.length;
+    start.textContent = sets.length ? '다음 세트 시작' : '카메라 켜기';
+    setStatus('카메라를 켜면 브라우저에서 자세를 확인합니다.');
+    onExit();
+  });
+
+  return stop;
+}

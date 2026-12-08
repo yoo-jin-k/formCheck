@@ -1,0 +1,174 @@
+const storageKey = 'formcheck.workouts.v1';
+
+export function dayKey(date = new Date()) {
+  const two = value => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+}
+
+export function listWorkouts(storage) {
+  try {
+    const data = JSON.parse(storage.getItem(storageKey) ?? '[]');
+    return Array.isArray(data) ? data.filter(record =>
+      record && typeof record.id === 'string' && typeof record.day === 'string' && Array.isArray(record.sets)) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveWorkout(storage, draft, date = new Date(), day = dayKey(date)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || new Date(day).toJSON()?.slice(0, 10) !== day) {
+    throw new RangeError('기록 날짜를 확인해주세요.');
+  }
+  const records = listWorkouts(storage);
+  const record = {
+    ...draft,
+    id: crypto.randomUUID(),
+    day,
+    createdAt: date.toISOString(),
+  };
+  storage.setItem(storageKey, JSON.stringify([...records, record]));
+  return record;
+}
+
+function csvCell(value) {
+  const text = String(value ?? '');
+  // Excel에서 사용자 입력이 수식으로 해석되지 않도록 텍스트로 고정합니다.
+  const safe = /^[=+\-@\t\r]/.test(text) ? "'" + text : text;
+  return '"' + safe.replaceAll('"', '""') + '"';
+}
+
+export function eventsWithRepetition(events) {
+  const completed = events.filter(event => event.kind === '완료 반복')
+    .sort((a, b) => a.start - b.start);
+  return events.map(event => {
+    if (event.kind === '완료 반복') return { ...event, repetition: completed.indexOf(event) + 1 };
+    const matches = completed.flatMap((rep, index) =>
+      rep.start < (event.end ?? event.start) && event.start < rep.end ? [index + 1] : []);
+    return { ...event, repetition: matches.length === 1 ? matches[0] : undefined };
+  });
+}
+
+export function formatSetEquipment(set) {
+  if (!set.equipment) return '기록 없음';
+  if (set.equipment === '맨몸') return set.equipment;
+  return `${set.equipment} · ${Number.isFinite(set.loadKg) ? `${set.loadKg} kg` : '중량 미입력'}`;
+}
+
+function setStats(set, source) {
+  const events = set.events ?? [];
+  return {
+    count: set.count,
+    warnings: source === '실시간 코칭' ? events.filter(event => event.kind === '깊이 경고').length : null,
+    holds: events.filter(event => event.kind === '판단 보류').length,
+    equipment: formatSetEquipment(set),
+  };
+}
+
+export function compareWorkoutSets(records) {
+  const latestByExercise = new Map();
+  const comparisons = new Map();
+  // 같은 날짜의 세션은 저장 순서대로 비교합니다.
+  for (const record of [...records].sort((a, b) => a.day.localeCompare(b.day))) {
+    const key = JSON.stringify([record.exercise, record.source]);
+    const sets = record.sets.map((set, index) => {
+      const previous = latestByExercise.get(key);
+      const current = { day: record.day, number: index + 1, ...setStats(set, record.source) };
+      latestByExercise.set(key, current);
+      return { previous, current };
+    });
+    comparisons.set(record.id, sets);
+  }
+  return comparisons;
+}
+
+export function nextSetCue({ current, previous }) {
+  if (current.holds || current.count == null) return '다음 세트는 필요한 관절이 화면에 들어오는지 먼저 확인해 보세요.';
+  if (current.warnings) return '다음 세트는 첫 반복과 비슷한 깊이로 움직여 보세요.';
+  if (previous?.count != null && current.count < previous.count) return '다음 세트는 같은 목표 반복 수로 진행해 보세요.';
+  return '';
+}
+
+export function workoutsCsv(records) {
+  const rows = [[
+    '날짜', '운동', '입력', '목표 세트', '목표 반복', '세트', '완료 반복',
+    '구분', '시작(초)', '구간 종료(초)', '최저·최고점(초)', '관절 각도(°)', '안내', '회차', '완료 판정 시각(초)',
+    '장비', '총 중량(kg)',
+  ]];
+  for (const record of records) {
+    for (const [index, set] of record.sets.entries()) {
+      const base = [record.day, record.exercise, record.source, record.targetSets, record.targetReps, index + 1, set.count];
+      const equipment = [set.equipment, Number.isFinite(set.loadKg) ? set.loadKg : ''];
+      rows.push([...base, '세트 요약', '', '', '', '', '', '', '', ...equipment]);
+      for (const event of eventsWithRepetition(set.events ?? [])) {
+        const seconds = time => Number.isFinite(time) ? time.toFixed(2) : '';
+        const completed = event.kind === '완료 반복';
+        rows.push([
+          ...base, event.kind, seconds(event.start), completed ? '' : seconds(event.end), seconds(event.peak),
+          Number.isFinite(event.angle) ? Math.round(event.angle) : '', event.message, event.repetition,
+          completed ? seconds(event.end) : '',
+          ...equipment,
+        ]);
+      }
+    }
+  }
+  return '\uFEFF' + rows.map(row => row.map(csvCell).join(',')).join('\r\n');
+}
+
+const planKey = 'formcheck.squat-plan.v1';
+
+export function validPlan(plan) {
+  return Boolean(plan && Number.isInteger(plan.sets) && plan.sets >= 1 && plan.sets <= 20 &&
+    Number.isInteger(plan.reps) && plan.reps >= 1 && plan.reps <= 100 &&
+    (plan.restSeconds === undefined ||
+      (Number.isInteger(plan.restSeconds) && plan.restSeconds >= 0 && plan.restSeconds <= 600)));
+}
+
+export function loadPlan(storage) {
+  try {
+    const plan = JSON.parse(storage.getItem(planKey) ?? 'null');
+    return validPlan(plan) ? plan : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePlan(storage, plan) {
+  if (!validPlan(plan)) throw new RangeError('세트 또는 반복 범위를 확인해주세요.');
+  storage.setItem(planKey, JSON.stringify(plan));
+}
+
+const routineKey = 'formcheck.squat-routines.v1';
+
+export function listRoutines(storage) {
+  try {
+    const routines = JSON.parse(storage.getItem(routineKey) ?? '[]');
+    return Array.isArray(routines) ? routines.filter(routine =>
+      typeof routine?.name === 'string' && validPlan(routine.plan)) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveRoutine(storage, name, plan, previousName = null) {
+  const title = name.trim();
+  if (!title || title.length > 40) throw new RangeError('루틴 이름을 1~40자로 입력해주세요.');
+  if (!validPlan(plan)) throw new RangeError('세트, 반복 또는 휴식 범위를 확인해주세요.');
+  const routines = listRoutines(storage);
+  const index = routines.findIndex(routine => routine.name === previousName);
+  if (previousName !== null && index < 0) throw new RangeError('수정할 루틴을 찾을 수 없습니다.');
+  if (routines.some((routine, i) => i !== index && routine.name === title)) {
+    throw new RangeError('같은 이름의 루틴이 이미 있습니다.');
+  }
+  const routine = { name: title, plan };
+  if (index < 0) routines.push(routine);
+  else routines[index] = routine;
+  storage.setItem(routineKey, JSON.stringify(routines));
+  return title;
+}
+
+export function deleteRoutine(storage, name) {
+  const routines = listRoutines(storage);
+  const remaining = routines.filter(routine => routine.name !== name);
+  if (remaining.length === routines.length) throw new RangeError('삭제할 루틴을 찾을 수 없습니다.');
+  storage.setItem(routineKey, JSON.stringify(remaining));
+}
