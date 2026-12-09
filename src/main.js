@@ -4,7 +4,9 @@ import { exercises } from './exercises.js';
 import { drawPose } from './overlay.js';
 import { mountLiveMode } from './live-mode.js';
 import { mountHistory } from './workout-history.js';
-import { dayKey, saveWorkout } from './workout-records.js';
+import { dayKey } from './workout-records.js';
+import { createApiClient } from './api-client.js';
+import { mountAuthDialog } from './auth-dialog.js';
 import { displayPoseStatus, playbackPoseStatus } from './pose-status.js';
 import { highlightTimeline, mergeExcluded, moveTimelineCursor, renderTimeline } from './timeline.js';
 
@@ -481,18 +483,59 @@ window.addEventListener('pagehide', event => {
   clearSource();
 });
 
-// 선택 날짜에 분석 요약을 저장하고 현재 열린 영상과 저장 기록을 연결합니다.
-saveFileReport.addEventListener('click', () => {
-  if (!fileReport || saveFileReport.disabled || !fileRecordDay.reportValidity()) return;
+// 계정 API와 로그인 대화상자를 준비합니다. 배포 주소가 다르면 VITE_API_BASE_URL로 API 주소를 지정합니다.
+const api = createApiClient({ baseUrl: import.meta.env.VITE_API_BASE_URL ?? '' });
+const auth = mountAuthDialog(get('auth-dialog'), { api });
+const authButton = get('auth-button');
+const authUser = get('auth-user');
+const requireLogin = message => auth.open(message);
+
+// 상단에 로그인 상태를 표시합니다. 로그인하면 아이디와 로그아웃 버튼을, 로그아웃 상태에서는 로그인 버튼을 보여줍니다.
+function renderAuth(user) {
+  authUser.hidden = !user;
+  authUser.textContent = user ? `${user.username ?? '사용자'} 님` : '';
+  authButton.textContent = user ? '로그아웃' : '로그인';
+}
+authButton.addEventListener('click', async () => {
+  if (!api.user) return auth.open();
+  authButton.disabled = true;
   try {
-    const record = saveWorkout(window.localStorage, fileReport, new Date(), fileRecordDay.value);
+    await api.logout();
+  } finally {
+    authButton.disabled = false;
+  }
+});
+renderAuth(null);
+
+// 선택 날짜에 분석 요약을 계정에 저장하고 현재 열린 영상과 저장 기록을 연결합니다.
+// 저장 중에 다른 영상을 고르면 이전 결과의 응답은 화면에 반영하지 않습니다.
+saveFileReport.addEventListener('click', async () => {
+  if (!fileReport || saveFileReport.disabled || !fileRecordDay.reportValidity()) return;
+  const saveStatus = get('file-save-status');
+  if (!api.user) {
+    saveStatus.textContent = '로그인하면 캘린더에 저장할 수 있습니다. 로그인한 뒤 다시 저장해주세요.';
+    requireLogin('분석 결과를 저장하려면 로그인해주세요.');
+    return;
+  }
+  const report = fileReport;
+  saveFileReport.disabled = fileRecordDay.disabled = true;
+  saveStatus.textContent = '기록을 저장하는 중입니다.';
+  try {
+    const record = await api.createWorkout({ ...report, day: fileRecordDay.value });
+    if (fileReport !== report) return;
     savedFileReportId = record.id;
-    saveFileReport.disabled = fileRecordDay.disabled = true;
     fileOpenRecord.hidden = false;
-    get('file-save-status').textContent = `${record.day} 운동 기록에 저장했습니다.`;
+    saveStatus.textContent = `${record.day} 운동 기록에 저장했습니다.`;
     fileOpenRecord.focus();
-  } catch {
-    get('file-save-status').textContent = '기록을 저장할 수 없습니다. 브라우저 저장 공간을 확인해주세요.';
+  } catch (error) {
+    if (fileReport !== report) return;
+    saveFileReport.disabled = fileRecordDay.disabled = false;
+    if (error.status === 401) {
+      saveStatus.textContent = '로그인이 만료되었습니다. 다시 로그인한 뒤 저장해주세요.';
+      requireLogin('분석 결과를 저장하려면 다시 로그인해주세요.');
+    } else {
+      saveStatus.textContent = `기록을 저장하지 못했습니다. ${error.message}`;
+    }
   }
 });
 
@@ -512,6 +555,8 @@ function exitHistory() {
   else enterHistory.focus();
 }
 const history = mountHistory(historyMode, {
+  api,
+  onLoginRequired: requireLogin,
   onExit: exitHistory,
   currentReportId: () => savedFileReportId,
   onReview(time) {
@@ -538,6 +583,8 @@ enterHistory.addEventListener('click', () => {
 });
 fileOpenRecord.addEventListener('click', () => openHistory(fileRecordDay.value));
 const stopLive = mountLiveMode(liveMode, {
+  api,
+  onLoginRequired: requireLogin,
   onOpenRecord: openHistory,
   onExit() {
     liveMode.hidden = true;
@@ -555,3 +602,11 @@ enterLive.addEventListener('click', () => {
   get('live-title').focus();
 });
 window.addEventListener('pagehide', stopLive);
+
+// 로그인 상태가 바뀌면 상단 표시를 갱신하고, 운동 기록 화면이 열려 있으면 그 계정의 기록으로 다시 불러옵니다.
+api.subscribe(user => {
+  renderAuth(user);
+  if (!historyMode.hidden) history.reload();
+});
+// 페이지를 열 때 이전 로그인을 이어갑니다. 실패하면 로그아웃 상태로 시작합니다.
+api.restore();

@@ -17,11 +17,14 @@ export function listWorkouts(storage) {
   }
 }
 
+// 달력에 있는 YYYY-MM-DD 날짜인지 확인합니다. 서버로 보내기 전에도 같은 규칙을 씁니다.
+export function validDay(day) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) && new Date(day).toJSON()?.slice(0, 10) === day;
+}
+
 // 운동 날짜와 실제 저장 시각을 따로 기록해 지난 날짜의 운동도 저장할 수 있습니다.
 export function saveWorkout(storage, draft, date = new Date(), day = dayKey(date)) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || new Date(day).toJSON()?.slice(0, 10) !== day) {
-    throw new RangeError('기록 날짜를 확인해주세요.');
-  }
+  if (!validDay(day)) throw new RangeError('기록 날짜를 확인해주세요.');
   const records = listWorkouts(storage);
   const record = {
     ...draft,
@@ -31,6 +34,35 @@ export function saveWorkout(storage, draft, date = new Date(), day = dayKey(date
   };
   storage.setItem(storageKey, JSON.stringify([...records, record]));
   return record;
+}
+
+// 로그인 전 이 브라우저에 저장한 기록 중 아직 계정에 없는 기록을 찾습니다. 같은 ID로 비교하므로 여러 번 가져와도 중복되지 않습니다.
+// 이미 가져온 뒤 계정에서 삭제한 기록은 다시 제안하지 않습니다.
+export function pendingImports(localRecords, accountRecords, importedIds = []) {
+  const saved = new Set([...accountRecords.map(record => record.id), ...importedIds]);
+  return localRecords.filter(record => !saved.has(record.id));
+}
+
+// 계정으로 가져온 브라우저 기록의 ID를 보관합니다. 브라우저의 원래 기록은 지우지 않습니다.
+const importedKey = 'formcheck.workouts.imported.v1';
+
+export function listImportedIds(storage) {
+  try {
+    const ids = JSON.parse(storage.getItem(importedKey) ?? '[]');
+    return Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function markImported(storage, ids) {
+  storage.setItem(importedKey, JSON.stringify([...new Set([...listImportedIds(storage), ...ids])]));
+}
+
+// 브라우저 기록을 서버 기록 형식으로 옮깁니다. 원래 ID와 저장 시각을 유지해 같은 날짜 안의 순서를 보존합니다.
+export function importDraft(record) {
+  const { id, createdAt, day, exercise, source, targetSets, targetReps, sets } = record;
+  return { id, createdAt, day, exercise, source, targetSets, targetReps, sets };
 }
 
 function csvCell(value) {

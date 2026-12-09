@@ -1,4 +1,7 @@
-import { compareWorkoutSets, dayKey, eventsWithRepetition, formatSetEquipment, listWorkouts, nextSetCue, workoutsCsv } from './workout-records.js';
+import {
+  compareWorkoutSets, dayKey, eventsWithRepetition, formatSetEquipment, importDraft, listImportedIds, listWorkouts,
+  markImported, nextSetCue, pendingImports, validDay, workoutsCsv,
+} from './workout-records.js';
 
 // 이전 세트와 이번 세트에서 비교할 수 있는 항목과 다음 운동 안내를 표시합니다.
 function renderComparison(detail, comparison) {
@@ -40,7 +43,10 @@ function renderComparison(detail, comparison) {
   if (cue) section.appendChild(document.createElement('p')).textContent = cue;
 }
 
-export function mountHistory(root, { onExit, currentReportId, onReview }) {
+const equipmentOptions = ['맨몸', '덤벨', '바벨', '케틀벨', '머신', '기타'];
+
+// 기록 화면을 연결합니다. 기록은 로그인한 계정의 서버 저장소에서 읽고, 로그인 전 브라우저에 남긴 기록은 가져오기로 옮깁니다.
+export function mountHistory(root, { onExit, currentReportId, onReview, api, onLoginRequired, storage = window.localStorage }) {
   const get = id => root.querySelector(`#${id}`);
   const monthInput = get('history-month');
   const calendar = get('history-calendar');
@@ -48,13 +54,178 @@ export function mountHistory(root, { onExit, currentReportId, onReview }) {
   const download = get('history-download');
   const email = get('history-email');
   const shareStatus = get('history-share-status');
+  const notice = get('history-notice');
+  const noticeText = get('history-notice-text');
+  const noticeAction = get('history-notice-action');
+  const statusLine = get('history-status');
   let day = dayKey();
   let records = [];
+  // 마지막으로 시작한 불러오기만 화면에 반영합니다. 늦게 도착한 이전 응답이 새 화면을 덮지 않게 하기 위해서입니다.
+  let loadId = 0;
+  let noticeHandler = null;
+  // 수정, 삭제, 가져오기 중 하나가 진행 중이면 다른 변경 요청을 받지 않습니다.
+  let busy = false;
+
+  // 로그인 필요, 불러오기 실패, 가져오기 제안을 한 자리에서 안내합니다.
+  function showNotice(text, actionLabel, handler) {
+    noticeText.textContent = text;
+    noticeAction.textContent = actionLabel;
+    noticeAction.disabled = false;
+    noticeHandler = handler;
+    notice.hidden = false;
+  }
+  function hideNotice() {
+    notice.hidden = true;
+    noticeHandler = null;
+  }
+  noticeAction.addEventListener('click', () => noticeHandler?.());
+
+  const requireLogin = message => onLoginRequired(message);
+  function setExportEnabled() {
+    download.disabled = email.disabled = !records.length;
+  }
+  function renderAll() {
+    setExportEnabled();
+    renderCalendar();
+    renderReport();
+  }
+
+  // 1회 요청이 실패하면 이유에 맞춰 안내합니다. 로그인이 끊긴 경우(401)는 다시 로그인하도록 합니다.
+  function handleError(error, message) {
+    if (error.status === 401) {
+      showNotice('로그인이 필요합니다. 다시 로그인한 뒤 진행해주세요.', '로그인', () => requireLogin(message));
+      return;
+    }
+    statusLine.textContent = error.message;
+  }
+
+  // 수정 양식을 기록 카드 안에 엽니다. 운동 날짜와 세트별 장비, 중량만 바꿀 수 있습니다.
+  function openEditor(article, record, actions) {
+    actions.hidden = true;
+    const form = article.insertBefore(document.createElement('form'), actions.nextSibling);
+    form.className = 'record-edit';
+    form.setAttribute('aria-label', `${record.day} ${record.exercise} 기록 수정`);
+    const dayLabel = form.appendChild(document.createElement('label'));
+    dayLabel.append('운동 날짜 ');
+    const dayInput = dayLabel.appendChild(document.createElement('input'));
+    dayInput.type = 'date';
+    dayInput.required = true;
+    dayInput.value = record.day;
+
+    const fields = record.sets.map((set, index) => {
+      const row = form.appendChild(document.createElement('div'));
+      row.className = 'record-edit-set';
+      const equipmentLabel = row.appendChild(document.createElement('label'));
+      equipmentLabel.append(`${index + 1}세트 장비 `);
+      const select = equipmentLabel.appendChild(document.createElement('select'));
+      // 장비를 기록하지 않은 세트는 그대로 둘 수 있게 빈 선택지를 둡니다.
+      if (!set.equipment) select.add(new Option('기록 없음', ''));
+      for (const name of equipmentOptions) select.add(new Option(name, name));
+      select.value = set.equipment ?? '';
+      const loadLabel = row.appendChild(document.createElement('label'));
+      loadLabel.append('총 중량(kg) ');
+      const load = loadLabel.appendChild(document.createElement('input'));
+      Object.assign(load, { type: 'number', min: '0', max: '1000', step: '0.01' });
+      load.value = Number.isFinite(set.loadKg) ? String(set.loadKg) : '';
+      // 맨몸이거나 장비를 기록하지 않은 세트는 중량을 입력하지 않습니다.
+      const syncLoad = () => {
+        load.disabled = !select.value || select.value === '맨몸';
+        if (load.disabled) load.value = '';
+      };
+      select.addEventListener('change', syncLoad);
+      syncLoad();
+      return { select, load };
+    });
+
+    const formStatus = document.createElement('p');
+    formStatus.className = 'hint';
+    formStatus.setAttribute('role', 'status');
+    const buttons = form.appendChild(document.createElement('div'));
+    buttons.className = 'actions';
+    const save = buttons.appendChild(document.createElement('button'));
+    save.type = 'submit';
+    save.className = 'primary';
+    save.textContent = '수정 저장';
+    const cancel = buttons.appendChild(document.createElement('button'));
+    cancel.type = 'button';
+    cancel.textContent = '취소';
+    form.append(formStatus);
+
+    function close() {
+      form.remove();
+      actions.hidden = false;
+      actions.querySelector('button')?.focus();
+    }
+    cancel.addEventListener('click', close);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (busy || !form.reportValidity()) return;
+      if (!validDay(dayInput.value)) {
+        formStatus.textContent = '운동 날짜를 확인해주세요.';
+        return;
+      }
+      const changes = {
+        day: dayInput.value,
+        sets: fields.map(({ select, load }) => select.value
+          ? { equipment: select.value, loadKg: load.disabled || load.value === '' ? null : load.valueAsNumber }
+          : {}),
+      };
+      busy = true;
+      save.disabled = cancel.disabled = true;
+      formStatus.textContent = '수정 내용을 저장하는 중입니다.';
+      try {
+        const updated = await api.updateWorkout(record.id, changes);
+        records = records.map(item => item.id === updated.id ? updated : item);
+        day = updated.day;
+        monthInput.value = day.slice(0, 7);
+        renderAll();
+        statusLine.textContent = `${updated.day} ${updated.exercise} 기록을 수정했습니다.`;
+        report.querySelector('h3')?.focus();
+      } catch (error) {
+        if (error.status === 401) {
+          formStatus.textContent = '로그인이 필요합니다.';
+          requireLogin('기록을 수정하려면 다시 로그인해주세요.');
+        } else {
+          formStatus.textContent = error.message;
+        }
+        save.disabled = cancel.disabled = false;
+      } finally {
+        busy = false;
+      }
+    });
+    dayInput.focus();
+  }
+
+  // 확인을 받은 뒤 서버에서 삭제합니다. 삭제한 기록은 되돌릴 수 없습니다.
+  async function removeRecord(record, button) {
+    if (busy) return;
+    if (!window.confirm(`${record.day} ${record.exercise} 기록을 삭제할까요? 삭제한 기록은 되돌릴 수 없습니다.`)) return;
+    busy = true;
+    button.disabled = true;
+    statusLine.textContent = '기록을 삭제하는 중입니다.';
+    try {
+      await api.deleteWorkout(record.id);
+    } catch (error) {
+      // 다른 기기에서 이미 지운 기록(404)은 삭제된 것으로 처리합니다.
+      if (error.status !== 404) {
+        busy = false;
+        button.disabled = false;
+        handleError(error, '기록을 삭제하려면 다시 로그인해주세요.');
+        return;
+      }
+    }
+    busy = false;
+    records = records.filter(item => item.id !== record.id);
+    renderAll();
+    statusLine.textContent = `${record.day} ${record.exercise} 기록을 삭제했습니다.`;
+    report.querySelector('h3')?.focus();
+  }
 
   // 선택 날짜의 기록을 그립니다. 같은 탭에 연결된 현재 분석 결과에만 재생 이동을 제공합니다.
   function renderReport() {
     const title = document.createElement('h3');
     title.textContent = `${day} 운동 기록`;
+    title.tabIndex = -1;
     report.replaceChildren(title);
     const selected = records.filter(record => record.day === day);
     if (!selected.length) {
@@ -74,6 +245,18 @@ export function mountHistory(root, { onExit, currentReportId, onReview }) {
       info.className = 'hint';
       const plan = record.targetSets ? ` · 목표 ${record.targetSets}세트 × ${record.targetReps}회` : '';
       info.textContent = `${record.sets.length}세트${plan}`;
+      const actions = article.appendChild(document.createElement('div'));
+      actions.className = 'actions record-actions';
+      const edit = actions.appendChild(document.createElement('button'));
+      edit.type = 'button';
+      edit.textContent = '수정';
+      edit.setAttribute('aria-label', `${record.exercise} 기록 수정`);
+      edit.addEventListener('click', () => openEditor(article, record, actions));
+      const remove = actions.appendChild(document.createElement('button'));
+      remove.type = 'button';
+      remove.textContent = '삭제';
+      remove.setAttribute('aria-label', `${record.exercise} 기록 삭제`);
+      remove.addEventListener('click', () => removeRecord(record, remove));
       const canReview = record.id === currentReportId();
       if (record.source === '영상 분석' && !canReview) {
         const hint = article.appendChild(document.createElement('p'));
@@ -143,8 +326,78 @@ export function mountHistory(root, { onExit, currentReportId, onReview }) {
     }
   }
 
-  function open(selectedDay) {
-    records = listWorkouts(window.localStorage);
+  // 로그인 전 이 브라우저에 저장한 기록이 계정에 없으면 가져오기를 제안합니다. 브라우저의 원래 기록은 지우지 않습니다.
+  function offerImport() {
+    const pending = pendingImports(listWorkouts(storage), records, listImportedIds(storage));
+    if (!pending.length) return;
+    showNotice(`로그인 전 이 브라우저에 저장한 기록 ${pending.length}건이 있습니다. 내 계정으로 가져올까요?`,
+      '내 계정으로 가져오기', () => importLocal(pending));
+  }
+
+  // 한 건씩 저장해 일부가 실패해도 나머지는 옮깁니다. 같은 ID는 서버가 중복 저장하지 않으므로 다시 시도해도 안전합니다.
+  async function importLocal(pending) {
+    if (busy) return;
+    busy = true;
+    noticeAction.disabled = true;
+    let imported = 0;
+    let failed = 0;
+    try {
+      for (const [index, record] of pending.entries()) {
+        statusLine.textContent = `기록을 가져오는 중입니다. (${index + 1}/${pending.length})`;
+        try {
+          await api.createWorkout(importDraft(record));
+          markImported(storage, [record.id]);
+          imported++;
+        } catch (error) {
+          if (error.status === 401 || error.status === 0) throw error;
+          failed++;
+        }
+      }
+      statusLine.textContent = failed
+        ? `${imported}건을 가져왔습니다. ${failed}건은 기록 형식을 확인할 수 없어 가져오지 못했습니다.`
+        : `${imported}건을 내 계정으로 가져왔습니다.`;
+    } catch (error) {
+      handleError(error, '기록을 가져오려면 다시 로그인해주세요.');
+      busy = false;
+      return;
+    }
+    busy = false;
+    const message = statusLine.textContent;
+    await load();
+    statusLine.textContent = message;
+  }
+
+  // 계정의 전체 기록을 불러옵니다. 이전 세트 비교가 지난 날짜의 기록도 쓰기 때문에 월별로 나눠 받지 않습니다.
+  async function load() {
+    const id = ++loadId;
+    records = [];
+    hideNotice();
+    statusLine.textContent = '운동 기록을 불러오는 중입니다.';
+    report.setAttribute('aria-busy', 'true');
+    renderAll();
+    try {
+      const loaded = await api.listWorkouts();
+      if (id !== loadId) return;
+      records = loaded;
+      statusLine.textContent = '';
+      offerImport();
+    } catch (error) {
+      if (id !== loadId) return;
+      statusLine.textContent = '';
+      if (error.status === 401) {
+        showNotice('로그인하면 계정에 저장한 운동 기록을 볼 수 있습니다.', '로그인',
+          () => requireLogin('운동 기록을 보려면 로그인해주세요.'));
+      } else {
+        showNotice(error.message, '다시 시도', load);
+      }
+    } finally {
+      if (id === loadId) report.removeAttribute('aria-busy');
+    }
+    renderAll();
+  }
+
+  // 선택한 월에 맞춰 날짜를 고릅니다. 기록은 이미 모두 받았으므로 월을 바꿀 때 다시 요청하지 않습니다.
+  function selectMonth(selectedDay) {
     const today = dayKey();
     if (selectedDay) {
       day = selectedDay;
@@ -152,13 +405,19 @@ export function mountHistory(root, { onExit, currentReportId, onReview }) {
     }
     if (!monthInput.value) monthInput.value = today.slice(0, 7);
     if (!day.startsWith(monthInput.value)) day = `${monthInput.value}-01`;
-    download.disabled = !records.length;
-    email.disabled = !records.length;
-    renderCalendar();
-    renderReport();
   }
 
-  monthInput.addEventListener('change', () => open());
+  function open(selectedDay) {
+    selectMonth(selectedDay);
+    shareStatus.textContent = '';
+    return load();
+  }
+
+  monthInput.addEventListener('change', () => {
+    selectMonth();
+    renderCalendar();
+    renderReport();
+  });
   get('exit-history').addEventListener('click', onExit);
   // 다운로드와 메일 공유에 같은 UTF-8 CSV 파일을 사용합니다.
   function exportFile() {
@@ -195,5 +454,5 @@ export function mountHistory(root, { onExit, currentReportId, onReview }) {
     draft.href = `mailto:?subject=${subject}&body=${body}`;
     draft.click();
   });
-  return { open };
+  return { open, reload: load };
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { dayKey, eventsWithRepetition, listWorkouts, loadPlan, savePlan, saveWorkout, workoutsCsv } from '../src/workout-records.js';
 import { displayPoseStatus, livePoseStatus, playbackPoseStatus } from '../src/pose-status.js';
-import { compareWorkoutSets, deleteRoutine, listRoutines, nextSetCue, saveRoutine } from '../src/workout-records.js';
+import { compareWorkoutSets, deleteRoutine, importDraft, listRoutines, nextSetCue, pendingImports, saveRoutine } from '../src/workout-records.js';
 
 test('named routines preserve independent goals and the saved default', () => {
   const values = new Map();
@@ -117,4 +117,17 @@ test('a saved set and repetition goal can be reused and invalid goals are reject
   savePlan(storage, { sets: 2, reps: 5, restSeconds: 0 });
   assert.deepEqual(loadPlan(storage), { sets: 2, reps: 5, restSeconds: 0 });
   assert.throws(() => savePlan(storage, { sets: 2, reps: 5, restSeconds: 601 }), RangeError);
+});
+
+test('local records already in the account are not offered for import again', () => {
+  const local = [
+    { id: 'a', day: '2026-12-01', exercise: '맨몸 스쿼트', source: '실시간 코칭', sets: [], createdAt: '2026-12-01T00:00:00.000Z' },
+    { id: 'b', day: '2026-12-02', exercise: '푸시업', source: '영상 분석', sets: [], createdAt: '2026-12-02T00:00:00.000Z', extra: 1 },
+  ];
+  const pending = pendingImports(local, [{ id: 'a' }]);
+  assert.deepEqual(pending.map(record => record.id), ['b']);
+  assert.equal(importDraft(pending[0]).extra, undefined);
+  assert.equal(importDraft(pending[0]).createdAt, '2026-12-02T00:00:00.000Z');
+  // 가져온 뒤 계정에서 지운 기록은 다시 제안하지 않습니다.
+  assert.deepEqual(pendingImports(local, [], ['a', 'b']), []);
 });

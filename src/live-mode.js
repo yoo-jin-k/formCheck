@@ -1,13 +1,14 @@
 import { startLiveCamera, cameraErrorMessage } from './live-camera.js';
 import { createLiveCoach } from './live-coach.js';
 import { drawPose } from './overlay.js';
-import { dayKey, deleteRoutine, eventsWithRepetition, formatSetEquipment, listRoutines, loadPlan, savePlan, saveRoutine, saveWorkout } from './workout-records.js';
+import { dayKey, deleteRoutine, eventsWithRepetition, formatSetEquipment, listRoutines, loadPlan, savePlan, saveRoutine } from './workout-records.js';
 import { displayPoseStatus, livePoseStatus } from './pose-status.js';
 
 const squatDepthJoints = [23, 24, 25, 26, 27, 28];
 
 // 실시간 화면의 루틴, 카메라 세션, 휴식, 세트 저장을 연결합니다. 반복 판정은 코칭 모듈에서 수행합니다.
-export function mountLiveMode(root, { onExit, onOpenRecord }) {
+// 기록은 로그인한 계정에 저장합니다. 루틴과 기본 목표는 지금처럼 이 브라우저에만 저장합니다.
+export function mountLiveMode(root, { onExit, onOpenRecord, api, onLoginRequired }) {
   const get = id => root.querySelector(`#${id}`);
   const video = get('live-video');
   const overlay = get('live-overlay');
@@ -362,18 +363,27 @@ export function mountLiveMode(root, { onExit, onOpenRecord }) {
     updateSummary(setRecord, held);
   });
 
-  // 선택한 날짜에 모아둔 세트를 저장합니다. 저장이 성공한 뒤 세션의 세트 목록을 비웁니다.
-  save.addEventListener('click', () => {
-    if (!sets.length || session || !recordDay.reportValidity()) return;
+  // 선택한 날짜에 모아둔 세트를 계정에 저장합니다. 저장이 성공한 뒤에만 세션의 세트 목록을 비워, 실패해도 다시 저장할 수 있습니다.
+  // 저장 중에는 다음 세트 시작을 막아 응답을 기다리는 동안 세트 목록이 바뀌지 않게 합니다.
+  let saving = false;
+  save.addEventListener('click', async () => {
+    if (saving || !sets.length || session || !recordDay.reportValidity()) return;
+    if (!api.user) {
+      saveStatus.textContent = '로그인하면 캘린더에 저장할 수 있습니다. 로그인한 뒤 다시 저장해주세요.';
+      onLoginRequired('운동 기록을 저장하려면 로그인해주세요.');
+      return;
+    }
+    saving = true;
+    save.disabled = recordDay.disabled = start.disabled = true;
+    saveStatus.textContent = '운동 기록을 저장하는 중입니다.';
     try {
-      const record = saveWorkout(window.localStorage, {
+      const record = await api.createWorkout({
         exercise: '맨몸 스쿼트', source: '실시간 코칭',
-        targetSets: plan.sets, targetReps: plan.reps, sets,
-      }, new Date(), recordDay.value);
+        targetSets: plan.sets, targetReps: plan.reps, sets: [...sets], day: recordDay.value,
+      });
       clearRest();
       sets.length = 0;
       plan = undefined;
-      save.disabled = recordDay.disabled = true;
       savedDay = record.day;
       openRecord.hidden = false;
       saveStatus.textContent = `${savedDay} 운동 기록에 저장했습니다.`;
@@ -381,8 +391,18 @@ export function mountLiveMode(root, { onExit, onOpenRecord }) {
       start.hidden = false;
       start.textContent = '새 운동 시작';
       showPlan();
-    } catch {
-      saveStatus.textContent = '운동 기록을 저장할 수 없습니다. 브라우저 저장 공간을 확인해주세요.';
+    } catch (error) {
+      save.disabled = recordDay.disabled = false;
+      if (error.status === 401) {
+        saveStatus.textContent = '로그인이 만료되었습니다. 다시 로그인한 뒤 저장해주세요.';
+        onLoginRequired('운동 기록을 저장하려면 다시 로그인해주세요.');
+      } else {
+        saveStatus.textContent = `운동 기록을 저장하지 못했습니다. ${error.message}`;
+      }
+    } finally {
+      saving = false;
+      // 휴식 타이머가 아직 돌고 있으면 시작 버튼 잠금을 유지합니다.
+      start.disabled = restInterval !== undefined;
     }
   });
   openRecord.addEventListener('click', () => onOpenRecord(savedDay));
