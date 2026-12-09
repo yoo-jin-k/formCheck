@@ -7,6 +7,7 @@ import { kneeAngle } from './squat.js';
 
 const modelAssetPath = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 
+// 영상과 이미지 재측정에 쓰는 모델을 초기화합니다. 생성 후에는 호출자가 자원을 해제합니다.
 export async function createPoseDetector(signal, runningMode = 'VIDEO') {
   const response = await fetch(modelAssetPath, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
@@ -29,6 +30,7 @@ export async function createPoseDetector(signal, runningMode = 'VIDEO') {
   });
 }
 
+// 관절 좌표를 운동별 측정값으로 변환하고 필요한 관절이 없으면 보류 사유를 반환합니다.
 function measurePose(pose, width, height, time, exercise) {
   const knee = kneeAngle(pose, width, height);
   const position = exercise.measure(pose, width, height, knee);
@@ -37,6 +39,7 @@ function measurePose(pose, width, height, time, exercise) {
   return { time, angle, position, pose, reason, recoverable: reason !== null };
 }
 
+// 모델 출력에서 인물 후보를 확인하고 단일 인물 프레임만 운동 규칙으로 평가합니다.
 export function detectFrame(detector, image, time, timestamp, exercise, selectCandidates) {
   const { landmarks } = detector.detectForVideo(image, timestamp);
   const candidates = selectCandidates ? selectCandidates(landmarks) : landmarks;
@@ -54,6 +57,7 @@ export function invertedTorso(sample) {
   return Boolean(pose && pose[11].y > pose[23].y && pose[12].y > pose[24].y);
 }
 
+// 영상 경계에 여백을 붙여 몸통 방향을 재추정하고 이전 프레임과 연속되는 결과만 사용합니다.
 export function retrySquatFrame(detector, padded, image, time, exercise, previousPose) {
   const center = (previousPose[23].x + previousPose[24].x) / 2;
   const cropWidth = Math.round(image.width * .7);

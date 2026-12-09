@@ -6,6 +6,7 @@ import { displayPoseStatus, livePoseStatus } from './pose-status.js';
 
 const squatDepthJoints = [23, 24, 25, 26, 27, 28];
 
+// 실시간 화면의 루틴, 카메라 세션, 휴식, 세트 저장을 연결합니다. 반복 판정은 코칭 모듈에서 수행합니다.
 export function mountLiveMode(root, { onExit, onOpenRecord }) {
   const get = id => root.querySelector(`#${id}`);
   const video = get('live-video');
@@ -59,6 +60,7 @@ export function mountLiveMode(root, { onExit, onOpenRecord }) {
   let plan;
   let restInterval;
 
+  // 종료 또는 화면 이탈 시 휴식 타이머를 정리해 다음 화면에 이전 타이머의 상태가 남지 않게 합니다.
   function clearRest() {
     clearInterval(restInterval);
     restInterval = undefined;
@@ -74,6 +76,7 @@ export function mountLiveMode(root, { onExit, onOpenRecord }) {
     if (focusWasOnSkip) start.focus();
   }
 
+  // 탭이 잠시 비활성화되어도 남은 시간이 밀리지 않도록 종료 시각을 기준으로 계산합니다.
   function startRest() {
     if (!plan.restSeconds) return;
     const deadline = performance.now() + plan.restSeconds * 1000;
@@ -96,11 +99,13 @@ export function mountLiveMode(root, { onExit, onOpenRecord }) {
   }
   skipRest.addEventListener('click', finishRest);
 
+  // 화면 입력을 검증하고 이번 세션에서 유지할 세트, 반복, 휴식 설정을 읽습니다.
   function readPlan() {
     if (!targetSets.reportValidity() || !targetReps.reportValidity() || !restSeconds.reportValidity()) return null;
     return { sets: targetSets.valueAsNumber, reps: targetReps.valueAsNumber, restSeconds: restSeconds.valueAsNumber };
   }
 
+  // 세트 진행 상태를 표시하고 운동 중 목표나 장비가 변경되지 않도록 입력을 잠급니다.
   function showPlan(completed = 0) {
     const planned = plan?.sets ?? targetSets.value;
     const reps = plan?.reps ?? targetReps.value;
@@ -123,6 +128,7 @@ export function mountLiveMode(root, { onExit, onOpenRecord }) {
     if (status.textContent !== message) status.textContent = message;
   }
 
+  // 진행 중인 카메라 요청을 취소하고 미리보기 및 임시 상태를 정리합니다.
   function stop() {
     clearRest();
     const current = session;
@@ -139,6 +145,7 @@ export function mountLiveMode(root, { onExit, onOpenRecord }) {
     showPlan();
   }
 
+  // 완료한 세트를 세션에 추가하고 경고 회차를 표시한 뒤 다음 세트나 저장으로 안내합니다.
   function updateSummary(setRecord, held) {
     sets.push(setRecord);
     showPlan();
@@ -177,6 +184,7 @@ export function mountLiveMode(root, { onExit, onOpenRecord }) {
     event.preventDefault();
     if (!start.hidden) start.click();
   });
+  // 저장한 루틴으로 선택 목록을 다시 만들고 사용 가능한 조작 버튼을 갱신합니다.
   function renderRoutines(selected = '') {
     routineSelect.replaceChildren(new Option('루틴 선택', ''), ...routines.map(({ name }) => new Option(name, name)));
     routineSelect.value = selected;
@@ -191,6 +199,7 @@ export function mountLiveMode(root, { onExit, onOpenRecord }) {
     cancelEdit.hidden = true;
     showPlan();
   }
+  // 편집을 시작할 때 이전 입력을 보관합니다. 취소하면 저장 내용과 편집 전 입력을 유지합니다.
   editRoutine.addEventListener('click', () => {
     if (editRoutine.disabled) return;
     const routine = routines.find(({ name }) => name === routineSelect.value);
@@ -212,6 +221,7 @@ export function mountLiveMode(root, { onExit, onOpenRecord }) {
     routineStatus.textContent = '루틴 수정을 취소했습니다.';
     editRoutine.focus();
   });
+  // 선택 루틴만 삭제합니다. 이미 저장한 운동 기록은 루틴과 별개입니다.
   removeRoutine.addEventListener('click', () => {
     if (removeRoutine.disabled) return;
     const name = routineSelect.value;
@@ -268,6 +278,7 @@ export function mountLiveMode(root, { onExit, onOpenRecord }) {
   });
   renderRoutines();
 
+  // 세트 시작 시점의 장비와 중량을 고정하고 새 카메라 세션을 엽니다.
   start.addEventListener('click', () => {
     if (session || start.disabled || !load.reportValidity()) return;
     if (editingName !== null) {
@@ -302,6 +313,7 @@ export function mountLiveMode(root, { onExit, onOpenRecord }) {
       signal: current.controller.signal,
       onStatus: setStatus,
       onPreview() { preview.hidden = false; },
+      // 현재 카메라 세션에서 받은 프레임만 처리해 중단된 세션이 화면을 갱신하지 않게 합니다.
       onFrame(frame, connections, width, height) {
         if (session !== current) return;
         finish.textContent = '세트 종료';
@@ -331,6 +343,7 @@ export function mountLiveMode(root, { onExit, onOpenRecord }) {
     });
   });
 
+  // 카메라를 닫고, 반복이나 판단 보류가 관찰된 경우에만 세트 요약을 남깁니다.
   finish.addEventListener('click', () => {
     if (!session) return;
     const { held, targetDepth } = session.coach.read();
@@ -349,6 +362,7 @@ export function mountLiveMode(root, { onExit, onOpenRecord }) {
     updateSummary(setRecord, held);
   });
 
+  // 선택한 날짜에 모아둔 세트를 저장합니다. 저장이 성공한 뒤 세션의 세트 목록을 비웁니다.
   save.addEventListener('click', () => {
     if (!sets.length || session || !recordDay.reportValidity()) return;
     try {

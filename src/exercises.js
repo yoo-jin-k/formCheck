@@ -15,6 +15,7 @@ const names = {
   },
 };
 
+// 엉덩이와 무릎의 영상상 상대 높이로 스쿼트 깊이를 평가합니다.
 function squatDepth(pose, width, height, angle) {
   const position = squatPosition(pose);
   const points = mostVisibleSide(pose, [[23, 25], [24, 26]]);
@@ -23,6 +24,7 @@ function squatDepth(pose, width, height, angle) {
   return { ...position, angle, depthValue: hip.y - knee.y };
 }
 
+// 팔꿈치 굽힘과 몸통 및 다리 정렬을 측정해 푸시업의 하강과 복귀에 사용합니다.
 function pushupDepth(pose, width, height) {
   const points = mostVisibleSide(pose, [[11, 13, 15, 23, 25, 27], [12, 14, 16, 24, 26, 28]]);
   if (!points) return null;
@@ -42,6 +44,7 @@ function pushupDepth(pose, width, height) {
   };
 }
 
+// 양쪽 발목과 골반의 위치를 유지해 내디딤과 원래 자세로의 복귀를 판정합니다.
 function lungeDepth(pose, width, height) {
   const points = [23, 25, 27, 24, 26, 28].map(index => pose[index]);
   const [leftHip, leftKnee, leftAnkle, rightHip, rightKnee, rightAnkle] = points;
@@ -60,6 +63,7 @@ function lungeDepth(pose, width, height) {
   return { ...position, hipX, angle: Math.min(...visibleAngles), angles, ankles, width, height, ready };
 }
 
+// 누운 준비 자세를 확인하고 엉덩이 상승 및 최고점에서의 정렬을 측정합니다.
 function bridgeHeight(pose, width, height) {
   const points = mostVisibleSide(pose, [[11, 23, 25, 27], [12, 24, 26, 28]]);
   if (!points) return null;
@@ -75,6 +79,7 @@ function bridgeHeight(pose, width, height) {
   };
 }
 
+// 발목과 발의 위치에서 뒤꿈치 상승을 측정합니다.
 function heelHeight(pose, width, height) {
   const points = mostVisibleSide(pose, [[25, 27, 29, 31], [26, 28, 30, 32]]);
   if (!points) return null;
@@ -91,10 +96,12 @@ function heelHeight(pose, width, height) {
   };
 }
 
+// 기준 발끝에서 크게 벗어난 움직임은 카프 레이즈의 정상 복귀 후보에서 제외합니다.
 function plantedToe(current, baseline) {
   return Math.hypot(current.toeX - baseline.toeX, current.toeY - baseline.toeY) <= baseline.span * .35;
 }
 
+// 운동별 필수 측정과 반복 조건을 정의합니다. 공통 집계기는 아래 규칙을 호출합니다.
 export const exercises = {
   squat: {
     ...names.squat,

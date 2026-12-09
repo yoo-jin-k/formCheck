@@ -11,6 +11,7 @@ export function mostVisibleSide(pose, indices) {
   return sides.sort((first, second) => score(second) - score(first))[0];
 }
 
+// 정규화된 좌표를 픽셀 비율로 복원해 영상의 가로세로 비율이 각도를 왜곡하지 않게 합니다.
 export function angleBetween(first, joint, last, width, height) {
   const upper = [(first.x - joint.x) * width, (first.y - joint.y) * height];
   const lower = [(last.x - joint.x) * width, (last.y - joint.y) * height];
@@ -36,11 +37,13 @@ export function squatPosition(pose) {
   return span > 0 ? { hipY, span } : null;
 }
 
+// 깊이는 기준 자세의 관절 간 길이로 정규화합니다. 진입과 복귀 기준을 달리해 경계에서 상태가 반복 전환되는 것을 줄입니다. 시간 단위는 초입니다.
 const startDepth = 0.05;
 const returnDepth = 0.035;
 const requiredDepth = 0.11;
 const minimumDuration = 0.4;
 
+// 운동 규칙에 따라 기준 자세, 진행 중인 시도, 복귀를 추적합니다. 영상과 실시간에서 같은 집계기를 사용합니다.
 export function createRepetitionTracker(rule = {}) {
   const repetitions = [];
   const excluded = [];
@@ -50,6 +53,7 @@ export function createRepetitionTracker(rule = {}) {
   let lastValid;
   function push({ time, angle, position, reason, recoverable }) {
     let completed;
+    // 측정할 수 없는 구간을 기록합니다. 운동 규칙이 연속성을 허용하는 짧은 누락만 기존 시도를 보존합니다.
     if (angle === null || !position) {
       if (!recoverable || !lastValid || time - lastValid.time >= (rule.maxGap ?? 0)) {
         standing = null;
@@ -77,6 +81,7 @@ export function createRepetitionTracker(rule = {}) {
     const observedAngle = rule.frontAngle ? rule.frontAngle(position, standing) : angle;
     const observation = { ...position, angle: observedAngle };
     const depth = (position.hipY - standing.hipY) / standing.span;
+    // 시작 자세의 허용 범위로 복귀하고 최소 동작 조건을 충족한 시점에만 완료 반복을 기록합니다.
     const allowedReturn = Math.max(returnDepth, (attempt?.depth ?? 0) * (rule.remainingDepth ?? 0));
     if (attempt && depth <= allowedReturn && (rule.canReturn?.(position, standing) ?? true)) {
       const descended = attempt.depth >= (rule.minimumDepth ?? requiredDepth) || rule.shallowCycle?.(attempt, standing);
@@ -112,6 +117,7 @@ export function createRepetitionTracker(rule = {}) {
       return completed;
     }
 
+    // 현재 깊이, 최소 관절각, 최대 깊이 시각을 따로 유지합니다. 최소 각도와 최대 깊이의 프레임은 다를 수 있습니다.
     attempt.currentDepth = depth;
     if (observedAngle !== null) {
       attempt.minimum = attempt.minimum === null ? observedAngle : Math.min(attempt.minimum, observedAngle);

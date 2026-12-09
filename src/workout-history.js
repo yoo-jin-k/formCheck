@@ -1,5 +1,6 @@
 import { compareWorkoutSets, dayKey, eventsWithRepetition, formatSetEquipment, listWorkouts, nextSetCue, workoutsCsv } from './workout-records.js';
 
+// 이전 세트와 이번 세트에서 비교할 수 있는 항목과 다음 운동 안내를 표시합니다.
 function renderComparison(detail, comparison) {
   const { previous, current } = comparison;
   const section = detail.appendChild(document.createElement('div'));
@@ -50,6 +51,7 @@ export function mountHistory(root, { onExit, currentReportId, onReview }) {
   let day = dayKey();
   let records = [];
 
+  // 선택 날짜의 기록을 그립니다. 같은 탭에 연결된 현재 분석 결과에만 재생 이동을 제공합니다.
   function renderReport() {
     const title = document.createElement('h3');
     title.textContent = `${day} 운동 기록`;
@@ -109,6 +111,7 @@ export function mountHistory(root, { onExit, currentReportId, onReview }) {
     }
   }
 
+  // 브라우저 현지 월의 날짜와 기록 건수를 표시합니다.
   function renderCalendar() {
     calendar.replaceChildren();
     const [year, month] = monthInput.value.split('-').map(Number);
@@ -157,6 +160,7 @@ export function mountHistory(root, { onExit, currentReportId, onReview }) {
 
   monthInput.addEventListener('change', () => open());
   get('exit-history').addEventListener('click', onExit);
+  // 다운로드와 메일 공유에 같은 UTF-8 CSV 파일을 사용합니다.
   function exportFile() {
     return new File([workoutsCsv(records)], 'formcheck-workouts.csv', { type: 'text/csv;charset=utf-8' });
   }

@@ -1,10 +1,12 @@
 const storageKey = 'formcheck.workouts.v1';
 
+// 운동 날짜는 UTC 변환 없이 브라우저 현지 날짜를 사용합니다.
 export function dayKey(date = new Date()) {
   const two = value => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
+// 기존 저장 형식을 읽습니다. 기록 목록으로 해석할 수 없는 값은 빈 목록으로 표시합니다.
 export function listWorkouts(storage) {
   try {
     const data = JSON.parse(storage.getItem(storageKey) ?? '[]');
@@ -15,6 +17,7 @@ export function listWorkouts(storage) {
   }
 }
 
+// 운동 날짜와 실제 저장 시각을 따로 기록해 지난 날짜의 운동도 저장할 수 있습니다.
 export function saveWorkout(storage, draft, date = new Date(), day = dayKey(date)) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || new Date(day).toJSON()?.slice(0, 10) !== day) {
     throw new RangeError('기록 날짜를 확인해주세요.');
@@ -37,6 +40,7 @@ function csvCell(value) {
   return '"' + safe.replaceAll('"', '""') + '"';
 }
 
+// 시간이 하나의 완료 반복과 겹치는 관찰에만 회차를 연결합니다.
 export function eventsWithRepetition(events) {
   const completed = events.filter(event => event.kind === '완료 반복')
     .sort((a, b) => a.start - b.start);
@@ -64,6 +68,7 @@ function setStats(set, source) {
   };
 }
 
+// 운동과 분석 방식이 같은 직전 세트를 찾습니다. 같은 세션 안에서는 세트 순서를 유지합니다.
 export function compareWorkoutSets(records) {
   const latestByExercise = new Map();
   const comparisons = new Map();
@@ -88,6 +93,7 @@ export function nextSetCue({ current, previous }) {
   return '';
 }
 
+// 세트 요약과 관찰을 CSV로 내보냅니다. 완료 판정 시각과 경고 구간 종료는 별도 열을 사용합니다.
 export function workoutsCsv(records) {
   const rows = [[
     '날짜', '운동', '입력', '목표 세트', '목표 반복', '세트', '완료 반복',
@@ -114,6 +120,7 @@ export function workoutsCsv(records) {
   return '\uFEFF' + rows.map(row => row.map(csvCell).join(',')).join('\r\n');
 }
 
+// 다음 실행에 적용할 기본 목표는 운동 기록과 별도 키로 저장합니다.
 const planKey = 'formcheck.squat-plan.v1';
 
 export function validPlan(plan) {
@@ -137,6 +144,7 @@ export function savePlan(storage, plan) {
   storage.setItem(planKey, JSON.stringify(plan));
 }
 
+// 이름을 붙인 루틴은 기본 목표와 별도로 관리합니다.
 const routineKey = 'formcheck.squat-routines.v1';
 
 export function listRoutines(storage) {
@@ -149,6 +157,7 @@ export function listRoutines(storage) {
   }
 }
 
+// 같은 이름을 보호하고 수정 시 기존 위치의 루틴만 교체합니다.
 export function saveRoutine(storage, name, plan, previousName = null) {
   const title = name.trim();
   if (!title || title.length > 40) throw new RangeError('루틴 이름을 1~40자로 입력해주세요.');
@@ -166,6 +175,7 @@ export function saveRoutine(storage, name, plan, previousName = null) {
   return title;
 }
 
+// 이름이 일치하는 루틴을 제거하고 기록과 기본 목표는 유지합니다.
 export function deleteRoutine(storage, name) {
   const routines = listRoutines(storage);
   const remaining = routines.filter(routine => routine.name !== name);

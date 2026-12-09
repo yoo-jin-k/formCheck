@@ -25,6 +25,7 @@ export function validateLiveFrame(frame, invertedTorso) {
   return { ...frame, reason: '몸통 방향 추정 불안정', pose: null, angle: null, position: null };
 }
 
+// 카메라 권한, MediaPipe 초기화, 프레임 공급과 자원 해제를 한 세션으로 관리합니다.
 export function startLiveCamera({ video, signal, onStatus, onPreview, onFrame, onError }) {
   let stream;
   let detector;
@@ -36,6 +37,7 @@ export function startLiveCamera({ video, signal, onStatus, onPreview, onFrame, o
   const context = canvas.getContext('2d');
   let stopped = false;
 
+  // 취소 또는 오류가 반복되어도 카메라 트랙과 분석 자원을 안전하게 정리합니다.
   function close() {
     if (!stopped) {
       stopped = true;

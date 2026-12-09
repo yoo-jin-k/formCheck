@@ -1,5 +1,6 @@
 import { jointVisible } from './squat.js';
 
+// 영상 좌표에 관절을 겹쳐 표시합니다. 가시성 기준을 통과한 관절만 그립니다.
 export function drawPose(overlay, pose, connections = [], highlighted = []) {
   const context = overlay.getContext('2d');
   context.clearRect(0, 0, overlay.width, overlay.height);

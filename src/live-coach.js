@@ -13,6 +13,7 @@ const holdMessages = {
   '필수 관절 가림·잘림 또는 낮은 신뢰도': '몸이 잘리지 않도록 한 걸음 물러나고, 측면에서 다리가 보이게 해주세요.',
 };
 
+// 한 세트의 준비, 측정, 보류와 복귀를 관리합니다. 첫 완료 반복을 그 세트의 깊이 기준으로 사용합니다.
 export function createLiveCoach() {
   const tracker = createRepetitionTracker(exercises.squat);
   let readySince;
@@ -38,12 +39,14 @@ export function createLiveCoach() {
   let activeWarning;
   const events = [];
 
+  // 세트에서 처음 받은 프레임을 0초로 삼아 경고와 보류 시각을 저장합니다.
   function event(kind, start, end, message) {
     const entry = { kind, start: Math.max(0, start - firstTime), end: Math.max(0, end - firstTime), message };
     events.push(entry);
     return entry;
   }
 
+  // 저장용 요약을 반환합니다. 준비 상태에서 종료된 세트는 집계 불가로 표시합니다.
   function report() {
     return { count: phase === 'positioning' ? null : count, events: events.map(entry => ({ ...entry })) };
   }
@@ -53,6 +56,7 @@ export function createLiveCoach() {
       highlightDepth, targetDepth, matched, frameHeld, reacquiring: needsStanding };
   }
 
+  // 프레임 단절이나 관절 누락을 처리하고 반복 판정 및 현재 코칭 상태를 갱신합니다.
   function push(frame) {
     highlightDepth = false;
     frameHeld = false;

@@ -85,6 +85,15 @@ h3 { font-size: 1rem; }
 .hint { color: $muted; font-size: .85rem; }
 .setup-fields .hint { margin-top: .5rem; }
 #file { width: 100%; }
+.video-drop-zone {
+  padding: .75rem;
+  border: 1px dashed #8c9399;
+  border-radius: .65rem;
+  &.is-dragging {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+}
 
 .panel-title, .video-actions, .playback, .actions { display: flex; align-items: center; gap: .55rem; }
 .panel-title { justify-content: space-between; margin-bottom: .8rem; flex-wrap: wrap; }

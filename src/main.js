@@ -16,6 +16,7 @@ const saveFileReport = get('save-file-report');
 const fileRecordDay = get('file-record-day');
 const fileOpenRecord = get('file-open-record');
 const file = get('file');
+const videoDropZone = get('video-drop-zone');
 const exerciseInput = get('exercise');
 const setup = get('setup');
 const changeSetup = get('change-setup');
@@ -31,6 +32,7 @@ const seek = get('seek');
 const play = get('play');
 const sampleInterval = 0.125;
 const frameCanvas = document.createElement('canvas');
+// 영상 선택, 분석 작업, 재생 화면이 공유하는 상태입니다. selection은 이전 파일의 비동기 응답을 구분합니다.
 let source;
 let selection = 0;
 let loading;
@@ -43,6 +45,7 @@ let fileReport;
 let savedFileReportId;
 let activeRow;
 
+// 영상 설정과 관절 오버레이의 표시 상태를 관리합니다.
 changeSetup.addEventListener('click', () => {
   setup.hidden = !setup.hidden;
   changeSetup.setAttribute('aria-expanded', String(!setup.hidden));
@@ -56,6 +59,7 @@ overlayToggle.addEventListener('click', () => {
   renderPlayback();
 });
 
+// 영상 준비 및 분석 상태를 기준으로 각 조작 버튼의 활성 여부를 갱신합니다.
 function ui() {
   analyze.disabled = !ready || Boolean(job);
   exerciseInput.disabled = Boolean(job);
@@ -64,6 +68,7 @@ function ui() {
   play.disabled = seek.disabled = !ready || Boolean(job);
 }
 
+// 영상 교체와 화면 종료 시 재생을 중단하고 기존 로컬 URL을 해제합니다.
 function clearSource() {
   video.pause();
   video.removeAttribute('src');
@@ -72,6 +77,7 @@ function clearSource() {
   source = undefined;
 }
 
+// 디코딩 이벤트를 기다리며 취소, 오류, 타임아웃 모두에서 이벤트 리스너를 해제합니다.
 function waitFor(event, operation, signal) {
   return new Promise((resolve, reject) => {
     const cleanup = () => {
@@ -92,9 +98,8 @@ function waitFor(event, operation, signal) {
   });
 }
 
-file.addEventListener('change', async () => {
-  const selected = file.files[0];
-  if (!selected) return;
+// 두 입력 방식에 같은 파일 검증과 미리보기 초기화 흐름을 적용합니다.
+async function loadVideo(selected) {
   const current = ++selection;
   loading?.abort();
   job?.abort();
@@ -137,8 +142,44 @@ file.addEventListener('change', async () => {
       ui();
     }
   }
+}
+
+file.addEventListener('change', () => {
+  const selected = file.files[0];
+  if (selected) loadVideo(selected);
 });
 
+// 파일을 영역에 놓으면 입력란에도 반영해 선택한 파일명이 표시되도록 합니다.
+videoDropZone.addEventListener('dragover', event => {
+  if (!event.dataTransfer?.types.includes('Files')) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'copy';
+  videoDropZone.classList.add('is-dragging');
+});
+videoDropZone.addEventListener('dragleave', event => {
+  if (!videoDropZone.contains(event.relatedTarget)) videoDropZone.classList.remove('is-dragging');
+});
+videoDropZone.addEventListener('drop', event => {
+  videoDropZone.classList.remove('is-dragging');
+  const files = event.dataTransfer?.files;
+  if (!files?.length) return;
+  event.preventDefault();
+  if (files.length !== 1) {
+    status.textContent = '영상 파일은 한 번에 한 개만 놓아주세요.';
+    return;
+  }
+  file.files = files;
+  loadVideo(files[0]);
+});
+
+// 파일을 영역 밖에 놓아도 브라우저가 현재 작업 화면을 영상으로 바꾸지 않게 합니다.
+for (const name of ['dragover', 'drop']) {
+  window.addEventListener(name, event => {
+    if (!get('file-mode').hidden && event.dataTransfer?.types.includes('Files')) event.preventDefault();
+  });
+}
+
+// 재생 위치에 가장 가까운 분석 프레임으로 그래프, 상태 배지, 관절 표시를 동기화합니다.
 function renderPlayback() {
   const time = video.currentTime;
   seek.value = time;
@@ -164,6 +205,7 @@ function renderPlayback() {
   drawPose(overlay, pose, connections);
 }
 
+// 재생 중에 화면을 갱신하고 일시정지 이후에는 반복 예약을 중단합니다.
 function paintPlayback() {
   renderPlayback();
   if (video.paused) return;
@@ -192,6 +234,7 @@ exerciseInput.addEventListener('change', () => {
   renderPlayback();
 });
 
+// 입력이나 운동 종목이 바뀌면 이전 결과와 캘린더의 영상 연결을 초기화합니다.
 function clearResult() {
   fileReport = undefined;
   savedFileReportId = undefined;
@@ -214,6 +257,7 @@ function clearResult() {
   resultStatus.replaceChildren();
 }
 
+// 완료 반복과 판단 보류를 화면에 표시하고, 캘린더에 저장할 결과 초안을 구성합니다.
 function showResult({ repetitions, excluded }, exercise) {
   const groups = mergeExcluded(excluded, sampleInterval);
   const hasMeasurements = frames.some(frame => !frame.reason);
@@ -354,6 +398,7 @@ function showResult({ repetitions, excluded }, exercise) {
   }
 }
 
+// 영상 시각을 일정 간격으로 탐색해 자세를 측정합니다. 모든 프레임을 처리한 뒤 결과를 공개합니다.
 analyze.addEventListener('click', async () => {
   if (job || !ready) return;
   const current = selection;
@@ -389,6 +434,7 @@ analyze.addEventListener('click', async () => {
       signal.throwIfAborted();
       context.drawImage(video, 0, 0);
       let sample = pose.detectFrame(detector, frameCanvas, video.currentTime, time * 1000, exercise);
+      // 스쿼트 몸통 방향이 뒤집혀 추정되면 여백을 추가해 재측정하고, 복구에 실패하면 보류합니다.
       if (exercise.retryInverted && pose.invertedTorso(sample)) {
         let recovered;
         if (previousPose) {
@@ -435,6 +481,7 @@ window.addEventListener('pagehide', event => {
   clearSource();
 });
 
+// 선택 날짜에 분석 요약을 저장하고 현재 열린 영상과 저장 기록을 연결합니다.
 saveFileReport.addEventListener('click', () => {
   if (!fileReport || saveFileReport.disabled || !fileRecordDay.reportValidity()) return;
   try {
@@ -454,6 +501,7 @@ const fileMode = get('file-mode');
 const liveMode = get('live-mode');
 const historyMode = get('history-mode');
 const enterHistory = get('enter-history');
+// 운동 기록에서 나갈 때 진입했던 분석 화면으로 돌아가기 위해 화면 출처를 보관합니다.
 let historyFromLive = false;
 function exitHistory() {
   historyMode.hidden = true;
