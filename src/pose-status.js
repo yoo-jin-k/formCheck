@@ -6,6 +6,7 @@ const labels = {
   hold: '판단 보류',
 };
 
+// 자세 상태 배지를 갱신하고 범위 경고일 때 구체적인 관찰 이유를 표시합니다.
 export function displayPoseStatus(element, state, reason) {
   const label = state === 'outside' && reason ? reason : labels[state];
   const text = element.querySelector('.pose-status-text');
@@ -22,6 +23,7 @@ export function livePoseStatus(state) {
   return 'measuring';
 }
 
+// 재생 중 판단 보류를 우선 표시하고, 측정된 극점 부근에서만 기준 범위를 평가합니다.
 export function playbackPoseStatus(frame, repetition, time, interval) {
   if (!frame || frame.reason) return 'hold';
   if (!repetition) return 'preparing';

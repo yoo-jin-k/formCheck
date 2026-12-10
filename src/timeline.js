@@ -4,6 +4,7 @@ const height = 198;
 const percent = (time, duration) =>
   100 * (plot.left + (plot.right - plot.left) * time / duration) / width;
 
+// 측정값과 완료 반복 및 판단 보류를 같은 영상 시간축에 그립니다.
 export function renderTimeline(container, { frames, repetitions, excluded, duration, label, seek }) {
   const canvas = container.querySelector('canvas');
   const cursor = container.querySelector('.timeline-cursor');
@@ -91,6 +92,7 @@ export function highlightTimeline(container, repetition, duration) {
   }
 }
 
+// 같은 분석 간격으로 이어진 보류 샘플을 화면에 표시할 구간으로 합칩니다.
 export function mergeExcluded(excluded, sampleInterval) {
   const groups = [];
   for (const { start, end, reason } of excluded) {

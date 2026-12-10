@@ -10,9 +10,33 @@
     <div class="top-inner">
       <a href="./" class="brand"><span class="brand-mark" aria-hidden="true"></span>FormCheck</a>
       <span class="top-label">운동 영상 분석</span>
-      <button id="enter-history" class="top-action" type="button">운동 기록</button>
+      <div class="top-actions">
+        <span id="auth-user" class="top-user" hidden></span>
+        <button id="auth-button" type="button">로그인</button>
+        <button id="enter-history" type="button">운동 기록</button>
+      </div>
     </div>
   </header>
+  <dialog id="auth-dialog" class="auth-dialog" aria-labelledby="auth-title">
+    <form id="auth-form" class="auth-form">
+      <h2 id="auth-title">로그인</h2>
+      <p id="auth-reason" class="hint" hidden></p>
+      <label>아이디
+        <input id="auth-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required aria-describedby="auth-username-hint">
+      </label>
+      <p id="auth-username-hint" class="hint" hidden>영문, 숫자, 밑줄(_)로 4~20자입니다. 대소문자는 구분하지 않습니다.</p>
+      <label>비밀번호
+        <input id="auth-password" name="password" type="password" autocomplete="current-password" maxlength="128" required aria-describedby="auth-password-hint">
+      </label>
+      <p id="auth-password-hint" class="hint" hidden>8자 이상 입력해주세요.</p>
+      <p id="auth-status" class="hint" role="status"></p>
+      <div class="actions">
+        <button id="auth-submit" class="primary" type="submit">로그인</button>
+        <button id="auth-cancel" type="button">닫기</button>
+      </div>
+      <button id="auth-switch" class="text-button" type="button">계정이 없으면 회원가입</button>
+    </form>
+  </dialog>
   <main id="main">
     <div id="file-mode">
     <section class="intro" id="intro">
@@ -44,10 +68,10 @@
             </select>
             <p id="guide" class="hint">카메라를 고정하고 측면에서 전신을 촬영하세요. 서 있는 자세부터 담아주세요.</p>
           </div>
-          <div>
+          <div id="video-drop-zone" class="video-drop-zone">
             <label for="file" class="file-label">영상 선택</label>
             <input id="file" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" aria-describedby="file-hint">
-            <p id="file-hint" class="hint">MP4, WebM, MOV · 2~60초 · 최대 100 MB</p>
+            <p id="file-hint" class="hint">이곳에 영상 파일 한 개를 끌어다 놓을 수도 있습니다. MP4, WebM, MOV / 2~60초 / 최대 100 MB</p>
           </div>
         </div>
         <div class="actions">
@@ -205,6 +229,11 @@
             </div>
           </div>
           <p id="history-share-status" class="hint" role="status"></p>
+          <div id="history-notice" class="history-notice" hidden>
+            <p id="history-notice-text"></p>
+            <button id="history-notice-action" type="button"></button>
+          </div>
+          <p id="history-status" class="hint" role="status"></p>
           <div id="history-report"></div>
         </section>
       </div>
