@@ -3,8 +3,15 @@ import { createLiveCoach } from './live-coach.js';
 import { drawPose } from './overlay.js';
 import { dayKey, deleteRoutine, eventsWithRepetition, formatSetEquipment, listRoutines, loadPlan, savePlan, saveRoutine } from './workout-records.js';
 import { displayPoseStatus, livePoseStatus } from './pose-status.js';
+import { createSpeaker } from './speech.js';
+import { createVoiceCues, loadVoiceMode, restCue, saveVoiceMode } from './voice-cues.js';
 
 const squatDepthJoints = [23, 24, 25, 26, 27, 28];
+const voiceHints = {
+  off: '화면 안내만 표시합니다.',
+  count: '반복 횟수, 목표 달성, 휴식 종료를 읽어 줍니다.',
+  full: '횟수와 함께 깊이와 상체 각도 안내, 시작 전 복압 알림을 읽어 줍니다. 허리 굽힘은 카메라로 판정하지 않습니다.',
+};
 
 // 실시간 화면의 루틴, 카메라 세션, 휴식, 세트 저장을 연결합니다. 반복 판정은 코칭 모듈에서 수행합니다.
 // 기록은 로그인한 계정에 저장합니다. 루틴과 기본 목표는 지금처럼 이 브라우저에만 저장합니다.
@@ -56,6 +63,43 @@ export function mountLiveMode(root, { onExit, onOpenRecord, api, onLoginRequired
   const openRecord = get('live-open-record');
   let savedDay;
   recordDay.value = dayKey();
+
+  // 음성 안내 방식은 이 브라우저에 저장해 다음 운동에도 유지합니다. 세트 중에 바꾸면 다음 안내부터 반영됩니다.
+  const speaker = createSpeaker();
+  const voiceInputs = [...root.querySelectorAll('input[name="live-voice"]')];
+  const voiceTest = get('live-voice-test');
+  const voiceHint = get('live-voice-hint');
+  let voiceMode = speaker.supported ? loadVoiceMode(window.localStorage) : 'off';
+  function showVoiceMode() {
+    for (const input of voiceInputs) {
+      input.checked = input.value === voiceMode;
+      input.disabled = !speaker.supported && input.value !== 'off';
+    }
+    voiceTest.disabled = !speaker.supported || voiceMode === 'off';
+    voiceHint.textContent = speaker.supported
+      ? voiceHints[voiceMode]
+      : '이 브라우저는 음성 안내를 지원하지 않습니다. 화면 안내만 표시합니다.';
+  }
+  for (const input of voiceInputs) {
+    input.addEventListener('change', () => {
+      voiceMode = input.value;
+      if (voiceMode === 'off') speaker.stop();
+      try {
+        saveVoiceMode(window.localStorage, voiceMode);
+      } catch {
+        // 저장 공간을 쓸 수 없어도 이번 운동에서는 고른 방식을 그대로 씁니다.
+      }
+      showVoiceMode();
+    });
+  }
+  // 기기에 한국어 음성이 없으면 다른 언어 음성으로 읽힐 수 있어 미리 들어 보게 합니다.
+  voiceTest.addEventListener('click', () => {
+    speaker.speak(voiceMode === 'full' ? '하나. 둘. 조금 더 앉아 주세요' : '하나. 둘. 셋');
+    if (!speaker.hasKoreanVoice()) {
+      voiceHint.textContent = '한국어 음성을 찾지 못했습니다. 기기 설정에서 한국어 음성을 추가하면 더 자연스럽게 들립니다.';
+    }
+  });
+  showVoiceMode();
   const sets = [];
   let session;
   let plan;
@@ -70,9 +114,11 @@ export function mountLiveMode(root, { onExit, onOpenRecord, api, onLoginRequired
     restStatus.textContent = '';
   }
 
-  function finishRest() {
+  // 시간이 다 되어 끝난 경우에만 음성으로 알립니다. 건너뛰기는 사용자가 직접 누른 것이라 읽지 않습니다.
+  function finishRest(timedOut = false) {
     const focusWasOnSkip = document.activeElement === skipRest;
     clearRest();
+    if (timedOut === true) speaker.speak(restCue(voiceMode, 0));
     restStatus.textContent = '다음 세트를 시작할 수 있습니다.';
     if (focusWasOnSkip) start.focus();
   }
@@ -81,11 +127,18 @@ export function mountLiveMode(root, { onExit, onOpenRecord, api, onLoginRequired
   function startRest() {
     if (!plan.restSeconds) return;
     const deadline = performance.now() + plan.restSeconds * 1000;
+    let announced;
     function tick() {
       const seconds = Math.ceil((deadline - performance.now()) / 1000);
       if (seconds <= 0) {
-        finishRest();
+        finishRest(true);
         return;
+      }
+      // 250ms마다 확인하므로 같은 초를 여러 번 지나갈 수 있어, 초마다 한 번만 읽습니다.
+      if (seconds !== announced) {
+        announced = seconds;
+        const line = restCue(voiceMode, seconds);
+        if (line) speaker.speak(line);
       }
       const minutes = Math.floor(seconds / 60);
       const remainder = String(seconds % 60).padStart(2, '0');
@@ -98,7 +151,7 @@ export function mountLiveMode(root, { onExit, onOpenRecord, api, onLoginRequired
     restInterval = setInterval(tick, 250);
     skipRest.focus();
   }
-  skipRest.addEventListener('click', finishRest);
+  skipRest.addEventListener('click', () => finishRest());
 
   // 화면 입력을 검증하고 이번 세션에서 유지할 세트, 반복, 휴식 설정을 읽습니다.
   function readPlan() {
@@ -290,9 +343,12 @@ export function mountLiveMode(root, { onExit, onOpenRecord, api, onLoginRequired
     plan ??= readPlan();
     if (!plan || sets.length >= plan.sets) return;
     clearRest();
+    // 버튼을 누른 이 순간에 음성 출력을 열어 두어야 모바일 브라우저에서도 이후 안내가 들립니다.
+    if (voiceMode !== 'off') speaker.unlock();
     const current = {
       controller: new AbortController(),
       coach: createLiveCoach(),
+      voice: createVoiceCues({ getMode: () => voiceMode, targetReps: plan.reps }),
       equipment: equipment.value,
       loadKg: load.disabled || load.value === '' ? null : load.valueAsNumber,
     };
@@ -323,6 +379,8 @@ export function mountLiveMode(root, { onExit, onOpenRecord, api, onLoginRequired
           overlay.height = height;
         }
         const next = current.coach.push(frame);
+        const line = current.voice.next(next, frame.time);
+        if (line) speaker.speak(line);
         drawPose(overlay, frame.pose, connections, next.highlightDepth ? squatDepthJoints : []);
         displayPoseStatus(poseStatus, livePoseStatus(next), next.warningReason);
         warningLabel.hidden = !next.warning;
@@ -409,6 +467,7 @@ export function mountLiveMode(root, { onExit, onOpenRecord, api, onLoginRequired
 
   get('exit-live').addEventListener('click', () => {
     stop();
+    speaker.stop();
     countRegion.hidden = true;
     summary.hidden = !sets.length;
     start.textContent = sets.length ? '다음 세트 시작' : '카메라 켜기';

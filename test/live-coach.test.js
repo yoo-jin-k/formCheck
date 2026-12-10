@@ -82,3 +82,23 @@ test('live coaching saves the same repetition metrics as video analysis', () => 
   assert.equal(rep.depth, .24);
   assert.equal(rep.assessment, 'outside');
 });
+
+test('a repetition leaning further than the first is cued after depth checks', () => {
+  const coach = createLiveCoach();
+  const lean = (time, hipY, angle, torsoLean) => ({
+    time, angle, position: { hipY, span: .75, angle, depthValue: -.1, torsoLean },
+  });
+  coach.push(frame(0));
+  coach.push(frame(.25));
+  coach.push(frame(.5));
+  coach.push(lean(.75, .45, 125, 20));
+  coach.push(lean(1, .54, 90, 25));
+  assert.equal(coach.push(frame(1.25)).leanIncreased, false);
+  coach.push(lean(1.5, .45, 125, 30));
+  coach.push(lean(1.75, .54, 90, 36));
+  const second = coach.push(frame(2));
+  assert.equal(second.count, 2);
+  assert.equal(second.leanIncreased, true);
+  assert.equal(second.warning, false);
+  assert.match(second.cue, /상체 각도를 유지/);
+});

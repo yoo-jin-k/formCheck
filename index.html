@@ -188,6 +188,16 @@
         </section>
         <section class="panel live-coaching" aria-labelledby="live-guide-title">
           <h2 id="live-guide-title">코칭 안내</h2>
+          <fieldset class="voice-setting">
+            <legend>음성 안내</legend>
+            <div class="segmented">
+              <label><input type="radio" name="live-voice" value="off"><span>끄기</span></label>
+              <label><input type="radio" name="live-voice" value="count"><span>횟수와 휴식</span></label>
+              <label><input type="radio" name="live-voice" value="full" checked><span>전체 안내</span></label>
+            </div>
+            <button id="live-voice-test" type="button">음성 들어보기</button>
+            <p id="live-voice-hint" class="hint" aria-live="polite"></p>
+          </fieldset>
           <p id="live-plan-status" class="hint" aria-live="polite"></p>
           <p id="live-count-region" class="live-count" hidden>완료 반복 <output id="live-count" aria-live="polite">0회</output></p>
           <p id="live-warning" class="live-warning" hidden>깊이 범위 확인</p>

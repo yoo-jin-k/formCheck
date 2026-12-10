@@ -6,6 +6,8 @@ const readySeconds = .5;
 const holdSeconds = .35;
 const depthTolerance = .20;
 const cueSeconds = .25;
+// 첫 반복보다 상체가 이만큼(도) 더 숙여지면 안내합니다. 카메라 각도 오차(약 5도)보다 충분히 큰 변화만 봅니다.
+const leanIncrease = 10;
 
 const holdMessages = {
   '사람 미검출': '카메라 앞으로 돌아와 전신이 보이게 해주세요.',
@@ -24,6 +26,8 @@ export function createLiveCoach() {
   let needsStanding = false;
   let previousTime;
   let targetDepth;
+  let baselineLean;
+  let leanIncreased = false;
   let shallower = 0;
   let count = 0;
   let held = 0;
@@ -54,7 +58,7 @@ export function createLiveCoach() {
 
   function read() {
     return { phase, count, shallower, held, cue, warning, warningReason: warning ? warningReason : undefined,
-      highlightDepth, targetDepth, matched, frameHeld, reacquiring: needsStanding };
+      highlightDepth, targetDepth, matched, frameHeld, reacquiring: needsStanding, leanIncreased };
   }
 
   // 프레임 단절이나 관절 누락을 처리하고 반복 판정 및 현재 코칭 상태를 갱신합니다.
@@ -116,6 +120,10 @@ export function createLiveCoach() {
     }
     const repetition = tracker.push(frame);
     if (repetition) {
+      // 상체 기울기는 측정된 첫 반복을 기준으로 삼고, 깊이 경고보다 낮은 우선순위로 안내합니다.
+      baselineLean ??= repetition.torsoLean;
+      leanIncreased = Number.isFinite(repetition.torsoLean) && Number.isFinite(baselineLean) &&
+        repetition.torsoLean - baselineLean >= leanIncrease;
       warning = false;
       matched = false;
       beyondSince = undefined;
@@ -135,6 +143,9 @@ export function createLiveCoach() {
         if (activeWarning) activeWarning.end = repetition.end - firstTime;
         else event('깊이 경고', repetition.start, repetition.end, warningReason);
         cue = '첫 반복보다 더 깊었어요. 같은 깊이가 목표라면 첫 반복의 범위에 맞춰보세요.';
+      } else if (leanIncreased) {
+        matched = true;
+        cue = '첫 반복보다 상체가 더 숙여졌어요. 상체 각도를 유지해 보세요.';
       } else {
         matched = true;
         cue = '첫 반복과 비슷한 깊이예요.';

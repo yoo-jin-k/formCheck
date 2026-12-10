@@ -370,3 +370,51 @@ progress { width: 100%; margin-top: .55rem; accent-color: $focus; }
 }
 .history-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
 .record-save { align-items: center; margin-block: .5rem; }
+
+// 음성 안내 선택입니다. 라디오 버튼을 그대로 써서 키보드 화살표 이동과 화면 낭독기 안내를 유지합니다.
+.voice-setting {
+  margin: .8rem 0 0;
+  padding: .75rem .85rem .85rem;
+  border: 1px solid $border;
+  border-radius: .6rem;
+  background: #fafafa;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+  legend { padding: 0 .3rem; font-size: .875rem; font-weight: 700; }
+  > button { min-height: 44px; }
+  .hint { flex-basis: 100%; margin: 0; }
+}
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid $border;
+  border-radius: .55rem;
+  background: #fff;
+  label { position: relative; }
+  input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+  span {
+    display: grid;
+    place-items: center;
+    min-height: 38px;
+    padding: 0 .8rem;
+    border-radius: .4rem;
+    color: $muted;
+    font-size: .875rem;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+  input:checked + span { background: $accent; color: #fff; }
+  input:focus-visible + span { outline: 2px solid $focus; outline-offset: 2px; }
+  input:disabled + span { opacity: .45; }
+  input:disabled { cursor: not-allowed; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .segmented span { transition: background-color .15s ease, color .15s ease; }
+}
+@media (max-width: 550px) {
+  .segmented { display: flex; width: 100%; }
+  .segmented label { flex: 1; }
+  .segmented span { padding: 0 .4rem; }
+}
