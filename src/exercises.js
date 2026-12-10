@@ -1,4 +1,4 @@
-import { angleBetween, jointVisible, mostVisibleSide, squatPosition } from './squat.js';
+import { angleBetween, jointVisible, mostVisibleSide, squatPosition, torsoLean } from './squat.js';
 
 const names = {
   squat: {
@@ -16,12 +16,17 @@ const names = {
 };
 
 // 엉덩이와 무릎의 영상상 상대 높이로 스쿼트 깊이를 평가합니다.
+// 상체 기울기는 어깨와 엉덩이가 모두 보이는 쪽에서 재고, 보이지 않으면 null로 둡니다.
 function squatDepth(pose, width, height, angle) {
   const position = squatPosition(pose);
   const points = mostVisibleSide(pose, [[23, 25], [24, 26]]);
   if (!position || !points) return null;
   const [hip, knee] = points;
-  return { ...position, angle, depthValue: hip.y - knee.y };
+  const torso = mostVisibleSide(pose, [[11, 23], [12, 24]]);
+  return {
+    ...position, angle, depthValue: hip.y - knee.y,
+    torsoLean: torso ? torsoLean(torso[0], torso[1], width, height) : null,
+  };
 }
 
 // 팔꿈치 굽힘과 몸통 및 다리 정렬을 측정해 푸시업의 하강과 복귀에 사용합니다.

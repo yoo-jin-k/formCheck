@@ -1,5 +1,6 @@
 import { exercises } from './exercises.js';
 import { createRepetitionTracker } from './squat.js';
+import { repetitionEvent } from './workout-records.js';
 
 const readySeconds = .5;
 const holdSeconds = .35;
@@ -138,7 +139,8 @@ export function createLiveCoach() {
         matched = true;
         cue = '첫 반복과 비슷한 깊이예요.';
       }
-      event('완료 반복', repetition.start, repetition.end, repetition.feedback);
+      // 완료 반복은 영상 분석과 같은 저장 형식으로 최저점, 각도, 깊이, 상체 기울기를 함께 남깁니다.
+      events.push(repetitionEvent(repetition, firstTime));
       activeWarning = undefined;
     } else if (targetDepth !== undefined && tracker.currentDepth() > targetDepth * (1 + depthTolerance)) {
       beyondSince ??= frame.time;

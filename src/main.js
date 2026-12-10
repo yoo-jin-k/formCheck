@@ -4,7 +4,7 @@ import { exercises } from './exercises.js';
 import { drawPose } from './overlay.js';
 import { mountLiveMode } from './live-mode.js';
 import { mountHistory } from './workout-history.js';
-import { dayKey } from './workout-records.js';
+import { dayKey, repetitionEvent } from './workout-records.js';
 import { createApiClient } from './api-client.js';
 import { mountAuthDialog } from './auth-dialog.js';
 import { displayPoseStatus, playbackPoseStatus } from './pose-status.js';
@@ -269,10 +269,7 @@ function showResult({ repetitions, excluded }, exercise) {
     sets: [{
       count: hasMeasurements ? repetitions.length : null,
       events: [
-        ...repetitions.map(rep => ({
-          kind: '완료 반복', start: rep.start, end: rep.end, peak: rep.bottom,
-          angle: rep.minimum, message: rep.feedback,
-        })),
+        ...repetitions.map(rep => repetitionEvent(rep)),
         ...groups.map(gap => ({
           kind: '판단 보류', start: gap.start, end: gap.end, message: gap.reasons.join(' / '),
         })),

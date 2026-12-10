@@ -66,3 +66,19 @@ test('coach can cue a sustained deeper squat before the repetition finishes', ()
   assert.equal(returned.highlightDepth, false);
   assert.equal(warned.count, 1);
 });
+
+test('live coaching saves the same repetition metrics as video analysis', () => {
+  const coach = createLiveCoach();
+  coach.push(frame(5));
+  coach.push(frame(5.25));
+  coach.push(frame(5.5));
+  coach.push(frame(5.75, .45, 125));
+  coach.push(frame(6, .54, 90));
+  coach.push(frame(6.25));
+  const [rep] = coach.report().events.filter(event => event.kind === '완료 반복');
+  // 시각은 세트 첫 프레임(5초)을 0으로 삼고, 깊이는 (.54 - .36) / .75입니다.
+  assert.equal(rep.peak, 1);
+  assert.equal(rep.angle, 90);
+  assert.equal(rep.depth, .24);
+  assert.equal(rep.assessment, 'outside');
+});

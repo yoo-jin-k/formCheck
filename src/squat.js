@@ -21,6 +21,15 @@ export function angleBetween(first, joint, last, width, height) {
   return Math.acos(Math.max(-1, Math.min(1, cosine))) * 180 / Math.PI;
 }
 
+// 어깨에서 엉덩이로 이은 선이 수직선에서 기운 각도(도)입니다. 0은 상체가 곧게 선 상태입니다.
+// 측면 영상의 픽셀 비율로 계산하며, 앞뒤 어느 쪽으로 기울었는지는 구분하지 않습니다.
+export function torsoLean(shoulder, hip, width, height) {
+  const horizontal = Math.abs(shoulder.x - hip.x) * width;
+  const vertical = (hip.y - shoulder.y) * height;
+  if (!horizontal && !vertical) return null;
+  return Math.atan2(horizontal, vertical) * 180 / Math.PI;
+}
+
 export function kneeAngle(pose, width, height) {
   const side = mostVisibleSide(pose, [[23, 25, 27], [24, 26, 28]]);
   return side ? angleBetween(...side, width, height) : null;
@@ -88,11 +97,13 @@ export function createRepetitionTracker(rule = {}) {
       if (descended && time - attempt.start >= minimumDuration) {
         const { start, bottom, minimum, lowest, aligned } = attempt;
         const feedback = rule.depthLabel?.(lowest);
-        const repetition = { start, bottom, minimum, end: time };
+        // depth는 기준 자세 대비 최대 이동량(기준 자세 길이로 정규화)이고, 상체 기울기는 최대 깊이 프레임에서 잽니다.
+        const repetition = { start, bottom, minimum, end: time, depth: attempt.depth };
+        if (lowest.torsoLean !== undefined) repetition.torsoLean = lowest.torsoLean;
         if (rule.assess) repetition.assessment = rule.assess(lowest);
         if (feedback) repetition.feedback = aligned === false ? feedback + ' · 몸통과 다리 정렬 확인' : feedback;
         repetitions.push(repetition);
-        completed = { ...repetition, depth: attempt.depth };
+        completed = repetition;
         if (rule.remainingDepth) {
           standing = { ...position, time };
           attempt = null;

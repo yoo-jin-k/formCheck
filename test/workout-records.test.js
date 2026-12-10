@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { dayKey, eventsWithRepetition, listWorkouts, loadPlan, savePlan, saveWorkout, workoutsCsv } from '../src/workout-records.js';
+import { dayKey, eventsWithRepetition, listWorkouts, loadPlan, repetitionEvent, savePlan, saveWorkout, workoutsCsv } from '../src/workout-records.js';
 import { displayPoseStatus, livePoseStatus, playbackPoseStatus } from '../src/pose-status.js';
 import { compareWorkoutSets, deleteRoutine, importDraft, listRoutines, nextSetCue, pendingImports, saveRoutine } from '../src/workout-records.js';
 
@@ -130,4 +130,19 @@ test('local records already in the account are not offered for import again', ()
   assert.equal(importDraft(pending[0]).createdAt, '2026-12-02T00:00:00.000Z');
   // 가져온 뒤 계정에서 지운 기록은 다시 제안하지 않습니다.
   assert.deepEqual(pendingImports(local, [], ['a', 'b']), []);
+});
+
+test('a completed repetition is stored with rounded metrics and without unmeasured values', () => {
+  const rep = { start: 10.5, bottom: 11.25, end: 12, minimum: 87.345, depth: .16999, torsoLean: 31.26,
+    assessment: 'within', feedback: '엉덩이 높이가 무릎 높이에 도달' };
+  assert.deepEqual(repetitionEvent(rep, 10), {
+    kind: '완료 반복', start: .5, end: 2, peak: 1.25, angle: 87.3, depth: .17, torsoLean: 31.3,
+    assessment: 'within', message: '엉덩이 높이가 무릎 높이에 도달',
+  });
+  // 상체가 보이지 않아 측정하지 못한 기울기는 0으로 채우지 않고 항목을 생략합니다.
+  const partial = repetitionEvent({ start: 0, bottom: .5, end: 1, minimum: null, depth: .12, torsoLean: null });
+  assert.deepEqual(Object.keys(partial), ['kind', 'start', 'end', 'peak', 'depth']);
+  const csv = workoutsCsv([{ sets: [{ count: 1, events: [repetitionEvent(rep, 10)] }] }]);
+  assert.match(csv, /"정규화 깊이","상체 기울기\(°\)"/);
+  assert.match(csv, /"0.170","31.3"/);
 });

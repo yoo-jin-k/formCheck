@@ -65,6 +65,23 @@ export function importDraft(record) {
   return { id, createdAt, day, exercise, source, targetSets, targetReps, sets };
 }
 
+// 완료 반복 하나를 저장 형식으로 바꿉니다. 영상 분석과 실시간 코칭이 같은 형식을 쓰도록 이 함수만 사용합니다.
+// 시각은 offset을 뺀 초, angle은 최저점 관절 각도(도), depth는 기준 자세 길이 대비 최대 이동 비율,
+// torsoLean은 최대 깊이에서 상체가 수직선에서 기운 각도(도)입니다. 하강과 상승 시간은 start, peak, end로 계산합니다.
+// 측정하지 못한 지표는 항목을 넣지 않아 0과 "측정 없음"을 구분합니다.
+export function repetitionEvent(rep, offset = 0) {
+  const time = value => Math.max(0, value - offset);
+  const round = (value, digits) => Number(value.toFixed(digits));
+  const event = { kind: '완료 반복', start: time(rep.start), end: time(rep.end) };
+  if (Number.isFinite(rep.bottom)) event.peak = time(rep.bottom);
+  if (Number.isFinite(rep.minimum)) event.angle = round(rep.minimum, 1);
+  if (Number.isFinite(rep.depth)) event.depth = round(rep.depth, 3);
+  if (Number.isFinite(rep.torsoLean)) event.torsoLean = round(rep.torsoLean, 1);
+  if (rep.assessment) event.assessment = rep.assessment;
+  if (rep.feedback) event.message = rep.feedback;
+  return event;
+}
+
 function csvCell(value) {
   const text = String(value ?? '');
   // Excel에서 사용자 입력이 수식으로 해석되지 않도록 텍스트로 고정합니다.
@@ -130,13 +147,13 @@ export function workoutsCsv(records) {
   const rows = [[
     '날짜', '운동', '입력', '목표 세트', '목표 반복', '세트', '완료 반복',
     '구분', '시작(초)', '구간 종료(초)', '최저·최고점(초)', '관절 각도(°)', '안내', '회차', '완료 판정 시각(초)',
-    '장비', '총 중량(kg)',
+    '장비', '총 중량(kg)', '정규화 깊이', '상체 기울기(°)',
   ]];
   for (const record of records) {
     for (const [index, set] of record.sets.entries()) {
       const base = [record.day, record.exercise, record.source, record.targetSets, record.targetReps, index + 1, set.count];
       const equipment = [set.equipment, Number.isFinite(set.loadKg) ? set.loadKg : ''];
-      rows.push([...base, '세트 요약', '', '', '', '', '', '', '', ...equipment]);
+      rows.push([...base, '세트 요약', '', '', '', '', '', '', '', ...equipment, '', '']);
       for (const event of eventsWithRepetition(set.events ?? [])) {
         const seconds = time => Number.isFinite(time) ? time.toFixed(2) : '';
         const completed = event.kind === '완료 반복';
@@ -145,6 +162,8 @@ export function workoutsCsv(records) {
           Number.isFinite(event.angle) ? Math.round(event.angle) : '', event.message, event.repetition,
           completed ? seconds(event.end) : '',
           ...equipment,
+          Number.isFinite(event.depth) ? event.depth.toFixed(3) : '',
+          Number.isFinite(event.torsoLean) ? event.torsoLean.toFixed(1) : '',
         ]);
       }
     }

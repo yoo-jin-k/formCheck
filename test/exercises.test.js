@@ -163,3 +163,17 @@ test('calf raises count heel movement with a planted toe', () => {
   assert.equal(summarize([...base, sample(1, flat)], exercises.calf).repetitions.length, 1);
   assert.equal(summarize([sample(0, flat), sample(.5, measure(.74, .75)), sample(1, flat)], exercises.calf).repetitions.length, 0);
 });
+
+test('squat measurement includes torso lean from the visible shoulder and hip', () => {
+  const joint = (x, y) => ({ x, y, visibility: .9 });
+  const pose = [];
+  // 오른쪽 어깨, 엉덩이, 무릎, 발목만 보이는 측면 자세입니다. 어깨가 엉덩이보다 앞쪽으로 나와 상체가 45도 기울었습니다.
+  pose[12] = joint(.6, .3);
+  pose[24] = joint(.5, .4);
+  pose[26] = joint(.6, .5);
+  pose[28] = joint(.5, .7);
+  const position = exercises.squat.measure(pose, 100, 100, 90);
+  assert.ok(Math.abs(position.torsoLean - 45) < 1e-9);
+  pose[12] = { ...pose[12], visibility: .2 };
+  assert.equal(exercises.squat.measure(pose, 100, 100, 90), null);
+});
