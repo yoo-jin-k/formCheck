@@ -1,0 +1,11 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    // 공용 판정 코드는 JS로 작성되어 있어 타입은 추론으로만 확인합니다.
+    "allowJs": true,
+    "paths": {
+      "@formcheck/core/*": ["../../src/*"]
+    }
+  }
+}
