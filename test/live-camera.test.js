@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { filterLivePoseCandidates, validateLiveFrame } from '../src/live-camera.js';
+import { filterLivePoseCandidates, validateLiveFrame } from '../src/pose-frame.js';
 import { exercises } from '../src/exercises.js';
 import { kneeAngle } from '../src/squat.js';
 

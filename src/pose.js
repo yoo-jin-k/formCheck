@@ -3,7 +3,9 @@ import wasmLoader from '../node_modules/@mediapipe/tasks-vision/wasm/vision_wasm
 import wasmBinary from '../node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm?url';
 import scalarLoader from '../node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_nosimd_internal.js?url';
 import scalarBinary from '../node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_nosimd_internal.wasm?url';
-import { kneeAngle } from './squat.js';
+import { frameFromCandidates, invertedTorso, measurePose } from './pose-frame.js';
+
+export { invertedTorso };
 
 const modelAssetPath = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 
@@ -30,31 +32,11 @@ export async function createPoseDetector(signal, runningMode = 'VIDEO') {
   });
 }
 
-// 관절 좌표를 운동별 측정값으로 변환하고 필요한 관절이 없으면 보류 사유를 반환합니다.
-function measurePose(pose, width, height, time, exercise) {
-  const knee = kneeAngle(pose, width, height);
-  const position = exercise.measure(pose, width, height, knee);
-  const angle = position?.angle ?? null;
-  const reason = angle === null || !position ? '필수 관절 가림·잘림 또는 낮은 신뢰도' : null;
-  return { time, angle, position, pose, reason, recoverable: reason !== null };
-}
-
-// 모델 출력에서 인물 후보를 확인하고 단일 인물 프레임만 운동 규칙으로 평가합니다.
+// 모델 출력에서 인물 후보를 고른 뒤, 판정은 웹과 앱이 함께 쓰는 pose-frame.js에 맡깁니다.
 export function detectFrame(detector, image, time, timestamp, exercise, selectCandidates) {
   const { landmarks } = detector.detectForVideo(image, timestamp);
   const candidates = selectCandidates ? selectCandidates(landmarks) : landmarks;
-  if (candidates.length !== 1) {
-    return {
-      time, angle: null, reason: candidates.length ? '여러 사람 감지' : '사람 미검출',
-      recoverable: !candidates.length && Boolean(exercise.canReconnect),
-    };
-  }
-  return measurePose(candidates[0], image.width, image.height, time, exercise);
-}
-
-export function invertedTorso(sample) {
-  const pose = sample.pose;
-  return Boolean(pose && pose[11].y > pose[23].y && pose[12].y > pose[24].y);
+  return frameFromCandidates(candidates, image.width, image.height, time, exercise);
 }
 
 // 영상 경계에 여백을 붙여 몸통 방향을 재추정하고 이전 프레임과 연속되는 결과만 사용합니다.

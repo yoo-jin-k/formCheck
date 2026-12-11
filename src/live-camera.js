@@ -1,5 +1,5 @@
 import { exercises } from './exercises.js';
-import { mostVisibleSide } from './squat.js';
+import { filterLivePoseCandidates, validateLiveFrame } from './pose-frame.js';
 
 const minimumFrameInterval = 125;
 
@@ -11,18 +11,6 @@ export function cameraErrorMessage(error) {
     AbortError: '카메라 연결이 중단됐습니다. 다시 시작해주세요.',
   };
   return messages[error.name] ?? '카메라 또는 자세 추정 모델을 시작할 수 없습니다. 연결을 확인하고 다시 시작해주세요.';
-}
-
-export function filterLivePoseCandidates(landmarks) {
-  if (landmarks.length < 2) return landmarks;
-  // 한쪽 어깨와 골반이 모두 확인되는 후보는 화면에 일부만 보여도 별도 인물로 취급합니다.
-  return landmarks.filter(candidate => mostVisibleSide(candidate, [[11, 23], [12, 24]]));
-}
-
-export function validateLiveFrame(frame, invertedTorso) {
-  // 측면에서 가려지기 쉬운 얼굴과 발끝은 스쿼트 집계에 필요한 관절이 아닙니다.
-  if (!invertedTorso) return frame;
-  return { ...frame, reason: '몸통 방향 추정 불안정', pose: null, angle: null, position: null };
 }
 
 // 카메라 권한, MediaPipe 초기화, 프레임 공급과 자원 해제를 한 세션으로 관리합니다.
