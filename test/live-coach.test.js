@@ -22,7 +22,8 @@ test('live coaching waits for standing and compares completed repetitions to the
   coach.push(frame(1.625, .46, 120));
   const second = coach.push(frame(1.875));
   assert.equal(second.count, 2);
-  assert.match(second.cue, /얕았어요/);
+  // 얕은 반복도 셌다는 사실을 먼저 알려 집계 실패로 오해하지 않게 합니다.
+  assert.match(second.cue, /^2회째 셌어요\. 첫 반복보다 조금 얕아요/);
   assert.equal(second.warning, true);
   assert.equal(second.warningReason, '첫 반복보다 얕음');
   assert.equal(second.highlightDepth, false);

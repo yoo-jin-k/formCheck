@@ -197,11 +197,12 @@ progress { width: 100%; margin-top: .55rem; accent-color: $focus; }
 .live-count output { display: block; font-size: 2.5rem; font-weight: 750; }
 #live-status { margin-top: .65rem; border-left: 3px solid $border; padding: .4rem .75rem; }
 #live-status[data-phase="holding"] { border-left-style: dashed; border-left-color: $focus; }
-.live-warning { margin-top: .65rem; color: #a41c26; font-size: .85rem; font-weight: 750; }
+// 깊이 차이 안내는 집계 실패가 아니라 참고 안내이므로 오류 빨간색 대신 주의 색을 씁니다.
+.live-warning { margin-top: .65rem; color: #6b4700; font-size: .85rem; font-weight: 750; }
 #live-status[data-warning="true"] {
-  border-left-color: #ae2430;
-  background: #fff0f0;
-  color: #8b1722;
+  border-left-color: #c98a00;
+  background: #fff8e6;
+  color: #4d3300;
   font-weight: 650;
 }
 @media (max-width: 780px) {

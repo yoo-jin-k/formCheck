@@ -136,13 +136,14 @@ export function createLiveCoach() {
         warning = true;
         warningReason = '첫 반복보다 얕음';
         event('깊이 경고', repetition.start, repetition.end, warningReason);
-        cue = '첫 반복보다 얕았어요. 같은 깊이가 목표라면 다음 반복에서 깊이를 맞춰보세요.';
+        // 경고 문구가 '집계 실패'로 읽히지 않도록, 이번 반복을 셌다는 사실을 먼저 말합니다.
+        cue = `${count}회째 셌어요. 첫 반복보다 조금 얕아요.`;
       } else if (repetition.depth > targetDepth * (1 + depthTolerance)) {
         warning = true;
         warningReason = '첫 반복보다 깊음';
         if (activeWarning) activeWarning.end = repetition.end - firstTime;
         else event('깊이 경고', repetition.start, repetition.end, warningReason);
-        cue = '첫 반복보다 더 깊었어요. 같은 깊이가 목표라면 첫 반복의 범위에 맞춰보세요.';
+        cue = `${count}회째 셌어요. 첫 반복보다 조금 깊어요.`;
       } else if (leanIncreased) {
         matched = true;
         cue = '첫 반복보다 상체가 더 숙여졌어요. 상체 각도를 유지해 보세요.';
