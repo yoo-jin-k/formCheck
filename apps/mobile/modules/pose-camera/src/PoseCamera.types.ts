@@ -18,6 +18,8 @@ export type PoseEvent = {
 export type PoseStatusEvent = {
   state: 'loadingModel' | 'ready' | 'error';
   message?: string;
+  // 오류의 원인입니다. 카메라를 열지 못했는지, 인식 모델을 준비하지 못했는지 구분합니다.
+  cause?: 'camera' | 'model';
 };
 
 export type PermissionStatus = 'granted' | 'denied' | 'undetermined';

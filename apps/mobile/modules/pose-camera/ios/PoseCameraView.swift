@@ -36,7 +36,11 @@ final class PoseCameraView: ExpoView, AVCaptureVideoDataOutputSampleBufferDelega
 
   override func layoutSubviews() {
     super.layoutSubviews()
+    // 화면 배치가 바뀔 때 영상만 늦게 따라와 관절 표시와 어긋나지 않도록 기본 애니메이션을 끕니다.
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
     previewLayer.frame = bounds
+    CATransaction.commit()
   }
 
   override func removeFromSuperview() {
@@ -75,18 +79,20 @@ final class PoseCameraView: ExpoView, AVCaptureVideoDataOutputSampleBufferDelega
           }
           self.sendStatus("ready")
         } catch {
-          self.sendStatus("error", message: "자세 인식 모델을 준비하지 못했습니다. \(error.localizedDescription)")
+          self.sendStatus("error", message: "자세 인식 모델을 준비하지 못했습니다. \(error.localizedDescription)", cause: "model")
         }
       case .failure:
-        self.sendStatus("error", message: "자세 인식 모델을 내려받지 못했습니다. 인터넷 연결을 확인해 주세요.")
+        self.sendStatus("error", message: "자세 인식 모델을 내려받지 못했습니다. 인터넷 연결을 확인해 주세요.", cause: "model")
       }
     }
   }
 
-  private func sendStatus(_ state: String, message: String? = nil) {
+  // 오류는 원인(camera, model)을 함께 보내 화면이 알맞은 해결 방법을 안내하게 합니다.
+  private func sendStatus(_ state: String, message: String? = nil, cause: String? = nil) {
     DispatchQueue.main.async {
       var payload: [String: Any] = ["state": state]
       if let message { payload["message"] = message }
+      if let cause { payload["cause"] = cause }
       self.onStatus(payload)
     }
   }
@@ -102,7 +108,7 @@ final class PoseCameraView: ExpoView, AVCaptureVideoDataOutputSampleBufferDelega
       let input = try? AVCaptureDeviceInput(device: device),
       session.canAddInput(input)
     else {
-      sendStatus("error", message: "카메라를 열 수 없습니다.")
+      sendStatus("error", message: "카메라를 열 수 없습니다.", cause: "camera")
       return
     }
     session.addInput(input)
