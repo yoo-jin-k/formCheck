@@ -1,10 +1,11 @@
-// 미리보기 위에 인식한 관절과 연결선을 그립니다. 그림 라이브러리 없이 View 회전으로 선을 그려 의존성을 늘리지 않습니다.
+// 미리보기 위에 인식한 관절과 연결선을 그립니다. 연결선은 가는 View를 두 관절의 각도만큼 돌려 그립니다.
 import { StyleSheet, View } from 'react-native';
 
 import { jointVisible } from '@formcheck/core/squat.js';
 
-import type { Landmark } from '../pose/frame';
-import { bodyConnections, bodyJoints, fillTransform } from '../pose/skeleton';
+import type { Landmark } from '../../pose/frame';
+import { bodyConnections, bodyJoints, fillTransform } from '../../pose/skeleton';
+import { colors } from '../../theme';
 
 type Props = {
   pose: Landmark[] | null | undefined;
@@ -20,7 +21,7 @@ const jointSize = 10;
 export default function PoseOverlay({ pose, frame, view, dimmed }: Props) {
   if (!pose || !frame.width || !view.width) return null;
   const project = fillTransform(frame, view);
-  const color = dimmed ? 'rgba(255,255,255,0.35)' : '#FFFFFF';
+  const color = dimmed ? colors.poseDimmed : colors.inverse;
 
   const lines = bodyConnections.flatMap(([from, to]) => {
     if (!jointVisible(pose[from]) || !jointVisible(pose[to])) return [];
@@ -44,7 +45,8 @@ export default function PoseOverlay({ pose, frame, view, dimmed }: Props) {
   const joints = bodyJoints.flatMap(index => {
     if (!jointVisible(pose[index])) return [];
     const point = project(pose[index].x, pose[index].y);
-    return [<View key={index} style={[styles.joint, { left: point.x - jointSize / 2, top: point.y - jointSize / 2, borderColor: color }]} />];
+    const position = { left: point.x - jointSize / 2, top: point.y - jointSize / 2 };
+    return [<View key={index} style={[styles.joint, position, { borderColor: color }]} />];
   });
 
   return (
@@ -59,6 +61,6 @@ const styles = StyleSheet.create({
   line: { position: 'absolute', height: lineWidth, borderRadius: lineWidth / 2 },
   joint: {
     position: 'absolute', width: jointSize, height: jointSize, borderRadius: jointSize / 2,
-    borderWidth: 2, backgroundColor: '#151515',
+    borderWidth: 2, backgroundColor: colors.text,
   },
 });

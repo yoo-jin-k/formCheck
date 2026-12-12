@@ -11,7 +11,7 @@ import { createVoiceCues, voiceModes } from '@formcheck/core/voice-cues.js';
 
 import { getPermissionStatus, PoseCameraView, requestPermission } from '../../modules/pose-camera';
 import type { PermissionStatus, PoseEvent, PoseStatusEvent } from '../../modules/pose-camera';
-import PoseOverlay from '../components/PoseOverlay';
+import PoseOverlay from '../components/camera/PoseOverlay';
 import { toSquatFrame } from '../pose/frame';
 import type { PoseFrame } from '../pose/frame';
 
