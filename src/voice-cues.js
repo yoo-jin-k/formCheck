@@ -86,3 +86,8 @@ export function restCue(mode, secondsLeft) {
   if (secondsLeft === 0) return '휴식이 끝났어요. 다음 세트를 준비하세요';
   return null;
 }
+
+// 계획한 세트를 모두 마쳤을 때 읽을 문장입니다. 끄기 모드에서는 읽지 않습니다.
+export function finishCue(mode) {
+  return mode === 'off' ? null : '오늘 운동을 마쳤어요';
+}

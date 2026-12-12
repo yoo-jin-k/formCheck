@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { countWord, createVoiceCues, loadVoiceMode, restCue, saveVoiceMode } from '../src/voice-cues.js';
+import { countWord, createVoiceCues, finishCue, loadVoiceMode, restCue, saveVoiceMode } from '../src/voice-cues.js';
 import { createSpeaker } from '../src/speech.js';
 
 const state = (changes = {}) => ({
@@ -50,6 +50,8 @@ test('rest cues and the saved mode fall back safely', () => {
   assert.match(restCue('full', 0), /휴식이 끝났어요/);
   assert.equal(restCue('off', 10), null);
   assert.equal(restCue('full', 9), null);
+  assert.equal(finishCue('count'), '오늘 운동을 마쳤어요');
+  assert.equal(finishCue('off'), null);
   const values = new Map();
   const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
   assert.equal(loadVoiceMode(storage), 'full');

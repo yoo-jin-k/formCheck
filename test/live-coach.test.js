@@ -103,3 +103,21 @@ test('a repetition leaning further than the first is cued after depth checks', (
   assert.equal(second.warning, false);
   assert.match(second.cue, /상체 각도를 유지/);
 });
+
+test('a countdown follows posture without counting repetitions and reports the current depth', () => {
+  const coach = createLiveCoach();
+  coach.push(frame(0));
+  coach.push(frame(.25));
+  assert.equal(coach.push(frame(.5)).phase, 'active');
+  const countdown = { counting: false };
+  coach.push(frame(.75, .45, 125), countdown);
+  assert.ok(coach.push(frame(1, .54, 90), countdown).currentDepth > 0);
+  const ignored = coach.push(frame(1.25), countdown);
+  assert.equal(ignored.count, 0);
+  assert.equal(ignored.currentDepth, 0);
+  assert.equal(ignored.targetDepth, undefined);
+  coach.push(frame(1.5, .45, 125));
+  coach.push(frame(1.75, .54, 90));
+  assert.equal(coach.push(frame(2)).count, 1);
+  assert.equal(coach.report().events.length, 1);
+});

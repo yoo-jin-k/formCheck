@@ -4,7 +4,8 @@ import { repetitionEvent } from './workout-records.js';
 
 const readySeconds = .5;
 const holdSeconds = .35;
-const depthTolerance = .20;
+// 첫 반복과 깊이가 이 비율 안에서 다르면 같은 깊이로 봅니다.
+export const depthTolerance = .20;
 const cueSeconds = .25;
 // 첫 반복보다 상체가 이만큼(도) 더 숙여지면 안내합니다. 카메라 각도 오차(약 5도)보다 충분히 큰 변화만 봅니다.
 const leanIncrease = 10;
@@ -58,11 +59,14 @@ export function createLiveCoach() {
 
   function read() {
     return { phase, count, shallower, held, cue, warning, warningReason: warning ? warningReason : undefined,
-      highlightDepth, targetDepth, matched, frameHeld, reacquiring: needsStanding, leanIncreased };
+      highlightDepth, targetDepth, matched, frameHeld, reacquiring: needsStanding, leanIncreased,
+      // 깊이 막대에 쓰는 지금 깊이입니다. 서 있거나 반복을 시작하지 않았으면 0입니다.
+      currentDepth: tracker.currentDepth() ?? 0 };
   }
 
   // 프레임 단절이나 관절 누락을 처리하고 반복 판정 및 현재 코칭 상태를 갱신합니다.
-  function push(frame) {
+  // counting이 false이면 자세만 따라가고 그동안 마친 반복은 세지 않습니다. 시작 전 카운트다운에 씁니다.
+  function push(frame, { counting = true } = {}) {
     highlightDepth = false;
     frameHeld = false;
     firstTime ??= frame.time;
@@ -119,6 +123,7 @@ export function createLiveCoach() {
       cue = resumed ? '관절을 다시 확인했어요. 스쿼트를 이어서 하세요.' : '준비됐어요. 스쿼트를 시작하세요.';
     }
     const repetition = tracker.push(frame);
+    if (!counting) return read();
     if (repetition) {
       // 상체 기울기는 측정된 첫 반복을 기준으로 삼고, 깊이 경고보다 낮은 우선순위로 안내합니다.
       baselineLean ??= repetition.torsoLean;
