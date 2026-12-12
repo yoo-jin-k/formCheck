@@ -1,6 +1,8 @@
 // 사전 시험 화면입니다. 휴대폰 카메라로 관절을 잡는지, 얼마나 빠른지, 웹과 같은 판정 코드로 스쿼트를 세는지 확인합니다.
+import { useNavigation } from '@react-navigation/native';
 import { useKeepAwake } from 'expo-keep-awake';
 import * as Speech from 'expo-speech';
+import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { LayoutChangeEvent } from 'react-native';
@@ -12,6 +14,7 @@ import { createVoiceCues, voiceModes } from '@formcheck/core/voice-cues.js';
 import { getPermissionStatus, PoseCameraView, requestPermission } from '../../modules/pose-camera';
 import type { PermissionStatus, PoseEvent, PoseStatusEvent } from '../../modules/pose-camera';
 import PoseOverlay from '../components/camera/PoseOverlay';
+import { Icon } from '../components/ui';
 import { toSquatFrame } from '../pose/frame';
 import type { PoseFrame } from '../pose/frame';
 
@@ -28,7 +31,7 @@ function speak(text: string) {
 }
 
 const statusLabels: Record<PoseStatusEvent['state'], string> = {
-  loadingModel: '자세 인식 모델 준비 중',
+  loadingModel: '준비 중',
   ready: '인식 중',
   error: '오류',
 };
@@ -53,6 +56,7 @@ function useSpeedMeter() {
 export default function PoseCheckScreen() {
   // 운동 중에는 화면이 꺼지면 카메라도 멈추므로 이 화면에 있는 동안 화면 꺼짐을 막습니다.
   useKeepAwake();
+  const navigation = useNavigation();
   const [permission, setPermission] = useState<PermissionStatus>(getPermissionStatus);
   const [facing, setFacing] = useState<'front' | 'back'>('front');
   const [foreground, setForeground] = useState(true);
@@ -120,17 +124,22 @@ export default function PoseCheckScreen() {
   if (permission !== 'granted') {
     return (
       <SafeAreaView style={styles.permission}>
-        <Text style={styles.title}>카메라 권한이 필요합니다</Text>
-        <Text style={styles.body}>
-          관절을 인식하려면 카메라가 필요합니다. 영상은 이 휴대폰 안에서만 처리하고 서버로 보내지 않습니다.
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          style={styles.primaryButton}
-          onPress={permission === 'denied' ? () => Linking.openSettings() : ask}
-        >
-          <Text style={styles.primaryLabel}>{permission === 'denied' ? '설정에서 권한 허용하기' : '카메라 허용하기'}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="닫기" style={styles.permissionClose} onPress={navigation.goBack}>
+          <Icon name="close" />
         </Pressable>
+        <View style={styles.permissionBody}>
+          <Text style={styles.title}>카메라 권한이 필요합니다</Text>
+          <Text style={styles.body}>
+            관절을 인식하려면 카메라가 필요합니다. 영상은 이 휴대폰 안에서만 처리하고 서버로 보내지 않습니다.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            style={styles.primaryButton}
+            onPress={permission === 'denied' ? () => Linking.openSettings() : ask}
+          >
+            <Text style={styles.primaryLabel}>{permission === 'denied' ? '설정에서 권한 허용하기' : '카메라 허용하기'}</Text>
+          </Pressable>
+        </View>
       </SafeAreaView>
     );
   }
@@ -141,6 +150,7 @@ export default function PoseCheckScreen() {
 
   return (
     <View style={styles.screen} onLayout={onLayout}>
+      <StatusBar style="light" />
       <PoseCameraView
         style={StyleSheet.absoluteFill}
         facing={facing}
@@ -152,6 +162,9 @@ export default function PoseCheckScreen() {
 
       <SafeAreaView style={styles.chrome} edges={['top', 'bottom']} pointerEvents="box-none">
         <View style={styles.topBar}>
+          <Pressable accessibilityRole="button" accessibilityLabel="운동 화면 닫기" style={styles.closeButton} onPress={navigation.goBack}>
+            <Icon name="close" color="inverse" />
+          </Pressable>
           <View style={[styles.chip, status.state === 'error' && styles.chipError]}>
             <View style={[styles.dot, status.state === 'ready' && styles.dotReady]} />
             <Text style={styles.chipLabel}>{statusLabels[status.state]}</Text>
@@ -207,7 +220,7 @@ const muted = '#595959';
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#000' },
   chrome: { ...StyleSheet.absoluteFill, justifyContent: 'space-between' },
-  topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8 },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 8 },
   chip: {
     flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36, paddingHorizontal: 12,
     borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.55)',
@@ -216,7 +229,10 @@ const styles = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#9a9a9a' },
   dotReady: { backgroundColor: '#3ad07a' },
   chipLabel: { color: '#fff', fontSize: 14, fontWeight: '600' },
-  actions: { flexDirection: 'row', gap: 8 },
+  actions: { flexDirection: 'row', gap: 8, marginLeft: 'auto' },
+  closeButton: {
+    width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)',
+  },
   iconButton: {
     minWidth: 56, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 14,
@@ -238,7 +254,9 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   secondaryLabel: { color: ink, fontSize: 15, fontWeight: '600' },
-  permission: { flex: 1, justifyContent: 'center', padding: 24, gap: 14, backgroundColor: '#f4f4f4' },
+  permission: { flex: 1, backgroundColor: '#f4f4f4' },
+  permissionClose: { width: 44, height: 44, marginLeft: 12, marginTop: 8, alignItems: 'center', justifyContent: 'center' },
+  permissionBody: { flex: 1, justifyContent: 'center', padding: 24, gap: 14 },
   title: { color: ink, fontSize: 24, fontWeight: '800' },
   body: { color: muted, fontSize: 16, lineHeight: 24 },
   primaryButton: { minHeight: 52, borderRadius: 14, backgroundColor: ink, alignItems: 'center', justifyContent: 'center' },
