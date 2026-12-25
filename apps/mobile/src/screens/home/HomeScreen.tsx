@@ -24,7 +24,7 @@ export default function HomeScreen() {
       <Button icon="camera" label="운동 시작하기" onPress={() => navigation.navigate('ExerciseSelect')} />
       {last ? (
         <Section title={`지난 운동, ${formatKoreanDate(parseDay(last.day))}`}>
-          <RecordCard record={last} />
+          <RecordCard record={last} onPress={() => navigation.navigate('RecordDetail', { id: last.id })} />
           {tip ? <NoticeCard {...tip} /> : null}
         </Section>
       ) : null}

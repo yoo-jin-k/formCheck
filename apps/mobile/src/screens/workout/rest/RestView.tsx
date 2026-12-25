@@ -5,6 +5,7 @@ import { StepScreen, TopBar } from '../../../components/layout';
 import { AppText, Button, Card, ListRow } from '../../../components/ui';
 import { spacing } from '../../../theme';
 import type { SessionSnapshot } from '../../../workout/session';
+import { exerciseInfo, formatCount } from '../../../workout/exerciseInfo';
 import { formatAscentChange, formatLeanChange, summarizeSet } from '../../../workout/setSummary';
 import type { WorkoutPlan } from '../../../workout/types';
 import DepthChart from './DepthChart';
@@ -43,6 +44,15 @@ export default function RestView({ plan, state, onClose, onAdjust, onSkip }: Pro
             <ListRow title="상승 속도 변화" value={formatAscentChange(summary.ascentChangePercent)} last />
           </Card>
         </>
+      ) : exerciseInfo[plan.exercise].hold ? (
+        <Card style={styles.changes}>
+          <ListRow title="버틴 시간" value={set.count === null ? '측정 못 함' : formatCount(plan.exercise, set.count)} last />
+        </Card>
+      ) : exerciseInfo[plan.exercise].countOnlyNotice ? (
+        <Card style={styles.changes}>
+          <ListRow title="완료 반복" value={set.count === null ? '측정 못 함' : `${set.count}회`} />
+          <ListRow title="상승 속도 변화" value={formatAscentChange(summary.ascentChangePercent)} last />
+        </Card>
       ) : (
         <Card><AppText variant="callout" color="textSecondary">이 세트는 측정한 반복이 없어 깊이를 비교하지 않았어요.</AppText></Card>
       )}

@@ -17,7 +17,7 @@ function setup(plan = {}) {
   const push = (hipY, angle) => {
     now += step;
     const frame = hipY === null
-      ? { time: now - 900, angle: null, reason: '사람 미검출' }
+      ? { time: now - 900, angle: null, reason: 'no_person' }
       : { time: now - 900, angle, position: { hipY, span: 0.75, angle, depthValue: -0.1, torsoLean: 20 } };
     session.pushFrame(frame, now);
     session.tick(now);

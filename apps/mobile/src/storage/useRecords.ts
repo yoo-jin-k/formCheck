@@ -1,11 +1,23 @@
-// 저장된 기록 목록입니다. 운동을 저장하고 탭으로 돌아오면 새 기록이 보이도록 화면에 들어올 때마다 다시 읽습니다.
-import { useFocusEffect } from '@react-navigation/native';
-import { useCallback, useState } from 'react';
+// 저장된 기록 목록입니다. 저장, 동기화, 로그인으로 목록이 바뀌면 화면도 함께 바뀝니다.
+import { useMemo } from 'react';
 
-import { listRecords } from './workouts';
+import { useUser } from '../auth/api';
+import { recordStore, useRecordVersion } from './sync';
 
 export function useRecords() {
-  const [records, setRecords] = useState(listRecords);
-  useFocusEffect(useCallback(() => setRecords(listRecords()), []));
-  return records;
+  const version = useRecordVersion();
+  const owner = useUser()?.id ?? null;
+  // version은 저장소 내용이 바뀌었다는 신호입니다.
+  return useMemo(() => recordStore.visible(owner), [owner, version]);
+}
+
+// 계정에 아직 들어가지 않은 기록의 수입니다.
+export function useUnsentCounts() {
+  const version = useRecordVersion();
+  const owner = useUser()?.id;
+  return useMemo(() => ({
+    unowned: recordStore.unowned().length,
+    pending: owner ? recordStore.pending(owner).length : 0,
+    rejected: owner ? recordStore.rejected(owner).length : 0,
+  }), [owner, version]);
 }

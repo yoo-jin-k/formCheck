@@ -19,6 +19,11 @@ final class PoseCameraView: ExpoView, AVCaptureVideoDataOutputSampleBufferDelega
   private var active = false
   private var configured = false
   private var engine: PoseEngine?
+  // 녹화 상태는 프레임 큐에서만 읽고 씁니다.
+  private var recordingSet = 0
+  private var recorder: WorkoutRecorder?
+  // 공간 부족 등으로 녹화를 시작하지 못한 세트입니다. 프레임마다 다시 시도하지 않게 합니다.
+  private var failedSet: Int?
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -54,8 +59,37 @@ final class PoseCameraView: ExpoView, AVCaptureVideoDataOutputSampleBufferDelega
     sessionQueue.async { self.configureSession() }
   }
 
+  func setRecordingOverlay(_ overlay: RecordingOverlay) {
+    frameQueue.async { self.recorder?.add(overlay) }
+  }
+
+  func setRecordingSet(_ set: Int) {
+    frameQueue.async {
+      guard set != self.recordingSet else { return }
+      self.recordingSet = set
+      self.failedSet = nil
+      self.stopRecorder()
+    }
+  }
+
+  private func stopRecorder() {
+    recorder?.finish()
+    recorder = nil
+  }
+
+  private func record(_ sampleBuffer: CMSampleBuffer) {
+    guard recordingSet > 0, failedSet != recordingSet else { return }
+    if recorder == nil {
+      recorder = WorkoutRecorder(firstFrame: sampleBuffer, set: recordingSet)
+      if recorder == nil { failedSet = recordingSet }
+    }
+    recorder?.append(sampleBuffer)
+  }
+
   func setActive(_ value: Bool) {
     active = value
+    // 카메라를 끄면 녹화도 바로 마무리해, 앱이 뒤로 가더라도 지금까지의 영상이 남게 합니다.
+    if !value { frameQueue.async { self.stopRecorder() } }
     sessionQueue.async {
       if value {
         if !self.configured { self.configureSession() }
@@ -132,6 +166,7 @@ final class PoseCameraView: ExpoView, AVCaptureVideoDataOutputSampleBufferDelega
   func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
     guard active else { return }
     engine?.process(sampleBuffer)
+    record(sampleBuffer)
   }
 }
 
@@ -140,6 +175,9 @@ final class PoseEngine: NSObject, PoseLandmarkerLiveStreamDelegate {
   private var landmarker: PoseLandmarker?
   private let emit: ([String: Any]) -> Void
   private let lock = NSLock()
+  // 분석 간격(ms)입니다. 초당 약 15번이면 반복을 세기에 충분하고, 모든 프레임을 분석할 때보다 발열이 적습니다.
+  // 카메라 프레임 간격(약 33ms)의 두 배보다 조금 짧게 두어 한 프레임씩 건너뛰게 합니다.
+  private let minimumInterval = 60
   private var busy = false
   private var lastTimestamp = -1
   private var sentAt: [Int: CFTimeInterval] = [:]
@@ -161,11 +199,11 @@ final class PoseEngine: NSObject, PoseLandmarkerLiveStreamDelegate {
   }
 
   func process(_ sampleBuffer: CMSampleBuffer) {
-    // MediaPipe 실시간 모드는 시각(ms)이 계속 증가해야 하므로 같은 시각의 프레임은 건너뜁니다.
+    // 간격이 짧은 프레임은 건너뜁니다. MediaPipe 실시간 모드에 필요한, 시각(ms)이 계속 증가하는 조건도 함께 지켜집니다.
     let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
     let timestamp = Int(CMTimeGetSeconds(time) * 1000)
     lock.lock()
-    if busy || timestamp <= lastTimestamp {
+    if busy || (lastTimestamp >= 0 && timestamp - lastTimestamp < minimumInterval) {
       lock.unlock()
       return
     }

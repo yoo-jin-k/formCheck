@@ -8,13 +8,14 @@ import { parseLoad, planLimits } from '../../../workout/plan';
 const { min, max, step } = planLimits.loadKg;
 const emptyBarKg = 20;
 
-type Props = { text: string; onChangeText: (text: string) => void; previous?: string };
+// dumbbell이면 덤벨 무게를 받습니다. 빈 바에서 시작하지 않고 0kg(맨몸)에서 시작합니다.
+type Props = { text: string; onChangeText: (text: string) => void; previous?: string; dumbbell?: boolean };
 
-export default function WeightCard({ text, onChangeText, previous }: Props) {
+export default function WeightCard({ text, onChangeText, previous, dumbbell = false }: Props) {
   const load = parseLoad(text);
   const invalid = load === undefined;
   // 아직 입력하지 않았으면 일반적인 빈 바 무게부터 시작해 누르는 횟수를 줄입니다.
-  const change = (amount: number) => onChangeText(String(load == null ? emptyBarKg : Math.min(max, Math.max(min, load + amount))));
+  const change = (amount: number) => onChangeText(String(load == null ? (dumbbell ? step : emptyBarKg) : Math.min(max, Math.max(min, load + amount))));
   return (
     <Card style={styles.card}>
       <View style={styles.header}>
@@ -54,7 +55,7 @@ export default function WeightCard({ text, onChangeText, previous }: Props) {
       </View>
       <AppText variant="caption" color={invalid ? 'danger' : 'textSecondary'} center>
         {invalid ? '0에서 1000 사이로, 소수점 두 자리까지 입력해 주세요.'
-          : load === 0 ? '0kg은 맨몸 스쿼트로 기록해요.' : '바벨과 원판을 합친 무게예요.'}
+          : load === 0 ? '0kg은 맨몸으로 기록해요.' : dumbbell ? '양손에 든 덤벨을 합친 무게예요.' : '바벨과 원판을 합친 무게예요.'}
       </AppText>
     </Card>
   );

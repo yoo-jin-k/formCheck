@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { exercises } from '@formcheck/core/exercises.js';
 import { createLiveCoach } from '@formcheck/core/live-coach.js';
 import { createVoiceCues, finishCue, restCue } from '@formcheck/core/voice-cues.js';
 
@@ -22,7 +23,7 @@ export function useWorkoutSession(plan: WorkoutPlan, voiceMode: VoiceMode) {
 
   const createCues = () => createVoiceCues({ getMode: () => voiceModeRef.current, targetReps: plan.targetReps });
   const [session] = useState(() => createWorkoutSession({
-    plan, equipment: equipmentFor(plan.loadKg), createCoach: createLiveCoach as () => Coach,
+    plan, equipment: equipmentFor(plan.exercise, plan.loadKg), createCoach: () => (createLiveCoach as (exercise: unknown) => Coach)(exercises[plan.exercise]),
   }));
   const cues = useRef<ReturnType<typeof createCues> | null>(null);
   cues.current ??= createCues();

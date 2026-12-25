@@ -59,7 +59,7 @@ export const totalRepetitions = (sets: SetResult[]) => sets.reduce((sum, set) =>
 // 운동 전체에서 다음에 신경 쓸 점 하나만 고릅니다. 특별한 변화가 없으면 null입니다.
 export function workoutTip(sets: SetResult[]): { title: string; description: string } | null {
   if (sets.some(set => set.count === null || set.manual)) {
-    return { title: '인식하지 못한 세트가 있어요.', description: '다음엔 머리부터 발끝까지 보이는지 먼저 확인해 보세요.' };
+    return { title: '인식하지 못한 세트가 있어요.', description: '다음엔 시작 전에 몸이 잘 보이는지 먼저 확인해 보세요.' };
   }
   const index = sets.findIndex(set => summarizeSet(set).repetitions.some(item => item.shallow));
   if (index >= 0) {

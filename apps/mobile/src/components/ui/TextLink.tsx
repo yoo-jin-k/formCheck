@@ -7,7 +7,7 @@ import AppText from './AppText';
 export default function TextLink({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={styles.link}>
-      <AppText variant="calloutBold" color="accent">{label}</AppText>
+      <AppText variant="calloutBold" color="accent" center>{label}</AppText>
     </Pressable>
   );
 }

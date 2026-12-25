@@ -12,7 +12,7 @@ import { nextStep } from './nextStep';
 
 const promises: { icon: IconName; text: string }[] = [
   { icon: 'lock', text: '영상은 이 휴대폰 안에서만 처리해요' },
-  { icon: 'upload', text: '영상을 저장하거나 서버로 보내지 않아요' },
+  { icon: 'upload', text: '영상을 서버로 보내지 않고, 저장은 직접 골라요' },
   { icon: 'chart', text: '반복 수와 각도 같은 결과만 기록해요' },
 ];
 
@@ -23,13 +23,13 @@ export default function CameraPermissionScreen({ navigation, route }: RootScreen
   // 설정 앱에서 권한을 켜고 돌아오면 버튼을 다시 누르지 않아도 이어집니다.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active' && getPermissionStatus() === 'granted') navigation.replace(nextStep(), { plan });
+      if (state === 'active' && getPermissionStatus() === 'granted') navigation.replace(nextStep(plan.exercise), { plan });
     });
     return () => subscription.remove();
   }, [navigation, plan]);
 
   async function ask() {
-    if (await requestPermission()) navigation.replace(nextStep(), { plan });
+    if (await requestPermission()) navigation.replace(nextStep(plan.exercise), { plan });
     else setDenied(true);
   }
 

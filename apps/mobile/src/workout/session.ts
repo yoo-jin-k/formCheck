@@ -10,7 +10,12 @@ const goalGraceSeconds = 2;
 const goalExtraSeconds = 10;
 // 보류가 길어지면 촬영 위치를 다시 안내하고, 더 길어지면 자리를 비운 것으로 보고 멈춥니다.
 const longHoldSeconds = 10;
+// 벤치프레스에서 바를 거치대로 옮기면 손 높이가 조금 달라집니다. 이보다 더 내렸을 때만 반복하는 중으로 봅니다.
+const pressingDepth = .2;
 const autoPauseSeconds = 60;
+// 버티는 운동(플랭크)에서 자세가 이만큼(초) 무너진 채 이어지면 쉬려고 내려온 것으로 보고 세트를 끝냅니다.
+// 잠깐 엉덩이가 처졌다가 바로잡는 경우는 보통 몇 초 안이라 그보다 넉넉히 잡았습니다(추정).
+const holdBreakEndSeconds = 5;
 
 export type SessionSnapshot = {
   phase: SessionPhase;
@@ -26,6 +31,8 @@ export type SessionSnapshot = {
   needsManualCount: boolean;
   // 지금 그만두어도 남길 반복이 있는지입니다.
   hasProgress: boolean;
+  // 세트 번호별로 판정이 시작된 카메라 시각(초)입니다. 반복 시각은 이 시각부터 셉니다. 녹화 영상에서 반복 위치를 찾는 데 씁니다.
+  origins: Record<number, number>;
 };
 
 type Options = { plan: WorkoutPlan; equipment: Equipment; createCoach: () => Coach };
@@ -45,6 +52,9 @@ export function createWorkoutSession({ plan, equipment, createCoach }: Options) 
   let longHold = false;
   let needsManualCount = false;
   const results: SetResult[] = [];
+  // 지금 세트의 판정기에 처음 넣은 프레임 시각입니다(live-coach.js의 firstTime과 같은 값).
+  let origin: number | null = null;
+  const origins: Record<number, number> = {};
 
   const isMeasuring = () => phase === 'active' || phase === 'holding';
 
@@ -56,6 +66,7 @@ export function createWorkoutSession({ plan, equipment, createCoach }: Options) 
 
   function resetCoach() {
     coach = createCoach();
+    origin = null;
     coachState = null;
     lastRepetition = null;
   }
@@ -66,6 +77,12 @@ export function createWorkoutSession({ plan, equipment, createCoach }: Options) 
     phase = 'positioning';
   }
 
+  function startCounting(now: number) {
+    phase = 'active';
+    // 목표를 채운 뒤 일시정지했다가 이어서 하면, 더 하지 않을 때 다시 자동으로 끝나게 합니다.
+    if ((coachState?.count ?? 0) >= plan.targetReps) goalReachedAt = now;
+  }
+
   function cameraReady() {
     if (phase === 'loading') phase = 'positioning';
   }
@@ -73,12 +90,16 @@ export function createWorkoutSession({ plan, equipment, createCoach }: Options) 
   function pushFrame(frame: unknown, now: number) {
     if (phase !== 'positioning' && phase !== 'countdown' && !isMeasuring()) return;
     const previousCount = coachState?.count ?? 0;
+    const time = (frame as { time?: unknown }).time;
+    if (origin === null && typeof time === 'number' && Number.isFinite(time)) origin = time;
     // 시작 전에 움직인 반복은 세지 않습니다.
     coachState = coach.push(frame, { counting: phase !== 'countdown' });
     const standing = coachState.phase === 'active' && !coachState.reacquiring;
 
     if (phase === 'positioning') {
       if (!standing) return;
+      // 벤치프레스는 바를 든 채 기다리면 힘이 빠지고 위험하므로 카운트다운 없이 바로 셉니다.
+      if (plan.exercise === 'bench') return startCounting(now);
       phase = 'countdown';
       countdownEnds = now + countdownSeconds;
       countdownLeft = countdownSeconds;
@@ -105,9 +126,7 @@ export function createWorkoutSession({ plan, equipment, createCoach }: Options) 
     if (phase === 'countdown') {
       countdownLeft = Math.max(0, Math.ceil(countdownEnds - now));
       if (countdownLeft > 0) return;
-      phase = 'active';
-      // 목표를 채운 뒤 일시정지했다가 이어서 하면, 더 하지 않을 때 다시 자동으로 끝나게 합니다.
-      if ((coachState?.count ?? 0) >= plan.targetReps) goalReachedAt = now;
+      startCounting(now);
     } else if (phase === 'resting') {
       restLeft = Math.max(0, Math.ceil(restEnds - now));
       // 반복 수 입력을 기다리는 동안에는 다음 세트로 넘어가지 않습니다.
@@ -115,9 +134,11 @@ export function createWorkoutSession({ plan, equipment, createCoach }: Options) 
     } else if (isMeasuring()) {
       if (goalReachedAt !== null) {
         const waited = now - goalReachedAt;
-        const moving = (coachState?.currentDepth ?? 0) > 0;
-        if (waited >= goalGraceSeconds && (!moving || waited >= goalExtraSeconds)) return endSet(now);
+        const moving = (coachState?.currentDepth ?? 0) > (plan.exercise === 'bench' ? pressingDepth : 0);
+        // 데드리프트는 목표를 채우면 바벨을 내려놓고 일어서므로, 기다리면 그 동작까지 1회로 셉니다.
+        if (waited >= goalGraceSeconds && (plan.exercise === 'deadlift' || !moving || waited >= goalExtraSeconds)) return endSet(now);
       }
+      if (coachState?.hold && coachState.count > 0 && (coachState.brokenFor ?? 0) >= holdBreakEndSeconds) return endSet(now);
       if (holdingSince !== null) {
         longHold = now - holdingSince >= longHoldSeconds;
         if (now - holdingSince >= autoPauseSeconds) pause();
@@ -149,6 +170,7 @@ export function createWorkoutSession({ plan, equipment, createCoach }: Options) 
     const result: SetResult = { ...report, count: unmeasured ? null : report.count, equipment };
     if (plan.loadKg !== null) result.loadKg = plan.loadKg;
     results.push(result);
+    if (origin !== null) origins[results.length] = origin;
     return unmeasured;
   }
 
@@ -207,6 +229,7 @@ export function createWorkoutSession({ plan, equipment, createCoach }: Options) 
     return {
       phase, coach: coachState, lastRepetition, countdownLeft, restLeft, restTotal, longHold, needsManualCount,
       hasProgress: results.length > 0 || countInProgress() > 0,
+      origins: { ...origins },
       // 휴식과 완료 화면에서는 방금 마친 세트 번호를 씁니다.
       setNumber: phase === 'resting' || phase === 'finished' ? results.length : results.length + 1,
       results: results.map(result => ({ ...result })),

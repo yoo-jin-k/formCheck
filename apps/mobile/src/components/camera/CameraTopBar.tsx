@@ -9,17 +9,22 @@ import type { IconName } from '../ui';
 
 type Props = {
   labels: string[];
+  // 영상을 녹화하는 중이면 사용자가 알 수 있게 표시합니다.
+  recording: boolean;
   voiceMode: VoiceMode;
   onClose: () => void;
   onFlip: () => void;
   onVoicePress: () => void;
 };
 
-export default function CameraTopBar({ labels, voiceMode, onClose, onFlip, onVoicePress }: Props) {
+export default function CameraTopBar({ labels, recording, voiceMode, onClose, onFlip, onVoicePress }: Props) {
   return (
     <View style={styles.bar}>
       <CameraButton icon="close" label="운동 멈추기" onPress={onClose} />
-      <View style={styles.chips}>{labels.map(label => <CameraChip key={label} label={label} />)}</View>
+      <View style={styles.chips}>
+        {labels.map(label => <CameraChip key={label} label={label} />)}
+        {recording ? <CameraChip label="촬영 중" dot /> : null}
+      </View>
       <CameraButton icon="flip" label="카메라 앞뒤 바꾸기" onPress={onFlip} />
       <CameraButton
         icon={voiceMode === 'off' ? 'soundOff' : 'sound'}
@@ -38,9 +43,10 @@ function CameraButton({ icon, label, onPress }: { icon: IconName; label: string;
   );
 }
 
-function CameraChip({ label }: { label: string }) {
+function CameraChip({ label, dot = false }: { label: string; dot?: boolean }) {
   return (
     <View style={styles.chip}>
+      {dot ? <View style={styles.dot} /> : null}
       <AppText variant="calloutBold" color="inverse" numberOfLines={1} maxFontSizeMultiplier={maxTextScale.fixed}>{label}</AppText>
     </View>
   );
@@ -55,7 +61,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.cameraControl,
   },
   chip: {
-    maxWidth: '100%', minHeight: size.chip, justifyContent: 'center', paddingHorizontal: spacing.sm, borderRadius: radius.full,
+    maxWidth: '100%', minHeight: size.chip, flexDirection: 'row', alignItems: 'center', gap: spacing.xxs, paddingHorizontal: spacing.sm, borderRadius: radius.full,
     backgroundColor: colors.cameraControl,
   },
+  dot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: colors.danger },
 });

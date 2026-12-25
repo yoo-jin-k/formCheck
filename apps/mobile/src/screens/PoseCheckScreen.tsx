@@ -9,13 +9,14 @@ import type { LayoutChangeEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { createLiveCoach } from '@formcheck/core/live-coach.js';
+import { holdReasonGuide } from '@formcheck/core/hold-reasons.js';
 import { createVoiceCues, voiceModes } from '@formcheck/core/voice-cues.js';
 
 import { getPermissionStatus, PoseCameraView, requestPermission } from '../../modules/pose-camera';
 import type { PermissionStatus, PoseEvent, PoseStatusEvent } from '../../modules/pose-camera';
 import PoseOverlay from '../components/camera/PoseOverlay';
 import { Icon } from '../components/ui';
-import { toSquatFrame } from '../pose/frame';
+import { createFrameReader, measuredAngle } from '../pose/frame';
 import type { PoseFrame } from '../pose/frame';
 
 type CoachState = { phase: string; count: number; cue?: string; warning: boolean };
@@ -69,6 +70,7 @@ export default function PoseCheckScreen() {
   const voiceModeRef = useRef<VoiceMode>('full');
   const createCues = () => createVoiceCues({ getMode: () => voiceModeRef.current, targetReps: undefined });
   const cues = useRef(createCues());
+  const reader = useRef(createFrameReader('squat'));
   const { speed, record } = useSpeedMeter();
 
   // 앱이 백그라운드로 가면 카메라를 끄고, 돌아오면 다시 켭니다.
@@ -84,7 +86,7 @@ export default function PoseCheckScreen() {
 
   const onPose = useCallback(({ nativeEvent }: { nativeEvent: PoseEvent }) => {
     record(nativeEvent.timestamp, nativeEvent.inferenceMs);
-    const data = toSquatFrame(nativeEvent);
+    const data = reader.current.read(nativeEvent);
     setFrame({ data, width: nativeEvent.width, height: nativeEvent.height });
     const state = coach.current.push(data);
     setCoachState(state);
@@ -106,6 +108,7 @@ export default function PoseCheckScreen() {
   // 카메라 방향을 바꾸면 기준 자세가 달라지므로 반복 판정을 처음부터 다시 시작합니다.
   const reset = useCallback(() => {
     coach.current = createLiveCoach();
+    reader.current.reset();
     cues.current = createCues();
     Speech.stop();
     setCoachState(null);
@@ -147,6 +150,7 @@ export default function PoseCheckScreen() {
   const position = frame?.data.position;
   const torsoLean = typeof position?.torsoLean === 'number' ? position.torsoLean : null;
   const held = Boolean(frame?.data.reason);
+  const angle = measuredAngle(frame?.data);
 
   return (
     <View style={styles.screen} onLayout={onLayout}>
@@ -191,10 +195,10 @@ export default function PoseCheckScreen() {
             </Pressable>
           </View>
           <Text style={[styles.cue, coachState?.warning && styles.cueWarning]}>
-            {frame?.data.reason ?? coachState?.cue ?? '측면에서 머리부터 발끝까지 보이게 서 주세요.'}
+            {holdReasonGuide(frame?.data.reason)?.title ?? coachState?.cue ?? '측면에서 머리부터 발끝까지 보이게 서 주세요.'}
           </Text>
           <View style={styles.metrics}>
-            <Metric label="무릎 각도" value={frame?.data.angle != null ? `${Math.round(frame.data.angle)}°` : '-'} />
+            <Metric label="무릎 각도" value={angle !== null ? `${Math.round(angle)}°` : '-'} />
             <Metric label="상체 기울기" value={torsoLean != null ? `${Math.round(torsoLean)}°` : '-'} />
             <Metric label="인식 속도" value={speed.fps ? `${speed.fps.toFixed(0)}fps` : '-'} />
             <Metric label="처리 시간" value={speed.inferenceMs ? `${speed.inferenceMs.toFixed(0)}ms` : '-'} />

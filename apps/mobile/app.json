@@ -10,7 +10,8 @@
       "supportsTablet": false,
       "bundleIdentifier": "app.formcheck.mobile",
       "infoPlist": {
-        "NSCameraUsageDescription": "운동하는 모습을 보고 반복 수와 자세를 세기 위해 카메라를 사용합니다. 영상은 휴대폰 밖으로 보내지 않고 저장하지 않습니다."
+        "NSCameraUsageDescription": "운동하는 모습을 보고 반복 수와 자세를 세기 위해 카메라를 사용합니다. 영상은 서버로 보내지 않으며, 저장을 선택한 경우에만 휴대폰에 남습니다.",
+        "NSPhotoLibraryAddUsageDescription": "내려받기를 선택한 운동 영상을 사진 앱에 추가합니다. 다른 사진은 볼 수 없습니다."
       }
     },
     "android": {
@@ -24,6 +25,6 @@
       },
       "predictiveBackGestureEnabled": false
     },
-    "plugins": ["expo-sqlite"]
+    "plugins": ["expo-sqlite", ["expo-secure-store", { "faceIDPermission": false }]]
   }
 }
