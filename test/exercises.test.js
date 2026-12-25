@@ -58,7 +58,7 @@ test('lunge requires a confirmed foot return after a short visibility gap', () =
     ankles: [.47, .73], ready: false,
   };
   const missing = time => ({
-    time, position: null, angle: null, reason: '필수 관절 가림', recoverable: true,
+    time, position: null, angle: null, reason: 'joints_hidden', recoverable: true,
   });
   const initial = [sample(0, top), sample(.5, bottom), missing(.625), missing(.75)];
   assert.equal(summarize(initial, exercises.lunge).repetitions.length, 0);
@@ -68,7 +68,7 @@ test('lunge requires a confirmed foot return after a short visibility gap', () =
   assert.equal(summarize([...initial, missing(.875), sample(1, top)], exercises.lunge).repetitions.length, 0);
   assert.equal(summarize([
     ...initial.slice(0, 2),
-    { ...missing(.625), reason: '사람 미검출', recoverable: false },
+    { ...missing(.625), reason: 'no_person', recoverable: false },
     sample(.75, top),
   ], exercises.lunge).repetitions.length, 0);
 });
@@ -111,7 +111,7 @@ test('a short gap cannot carry a lunge candidate to a person at a different posi
     ...top, hipX: .62, hipY: .57, angle: 85, angles: [110, 85],
     ankles: [.47, .73], ready: false,
   };
-  const gap = { time: .625, position: null, angle: null, reason: '사람 미검출', recoverable: true };
+  const gap = { time: .625, position: null, angle: null, reason: 'no_person', recoverable: true };
   const initial = [sample(0, top), sample(.5, bottom), gap];
   assert.equal(summarize([...initial, sample(.75, top)], exercises.lunge).repetitions.length, 1);
   assert.equal(summarize([
@@ -162,6 +162,15 @@ test('calf raises count heel movement with a planted toe', () => {
   const base = [sample(0, flat), sample(.5, raised)];
   assert.equal(summarize([...base, sample(1, flat)], exercises.calf).repetitions.length, 1);
   assert.equal(summarize([sample(0, flat), sample(.5, measure(.74, .75)), sample(1, flat)], exercises.calf).repetitions.length, 0);
+  // 내려놓은 뒤에도 뒤꿈치 관절이 조금 떠 보이는 경우(최고점의 약 15%)도 복귀로 셉니다.
+  assert.equal(summarize([...base, sample(1, measure(.80))], exercises.calf).repetitions.length, 1);
+});
+
+test('exercises that do not stand up use their own cue when going past the first repetition', () => {
+  for (const key of ['pushup', 'bridge', 'calf']) {
+    assert.ok(exercises[key].deeperCue, key);
+    assert.doesNotMatch(exercises[key].deeperCue, /일어서/);
+  }
 });
 
 test('squat measurement includes torso lean from the visible shoulder and hip', () => {
@@ -176,4 +185,23 @@ test('squat measurement includes torso lean from the visible shoulder and hip', 
   assert.ok(Math.abs(position.torsoLean - 45) < 1e-9);
   pose[12] = { ...pose[12], visibility: .2 };
   assert.equal(exercises.squat.measure(pose, 100, 100, 90), null);
+});
+
+// 무릎 높이 차이만 바꾼 하강과 복귀입니다. 깊이와 무릎 각도는 스쿼트로 셀 수 있는 값입니다.
+const loweringWithGap = gaps => [
+  { time: 0, angle: 165, position: { hipY: .4, span: .5, kneeGap: .01 } },
+  ...gaps.map((kneeGap, index) => ({ time: .3 + index * .1, angle: 95, position: { hipY: .52, span: .5, kneeGap } })),
+  { time: 1.2, angle: 165, position: { hipY: .4, span: .5, kneeGap: .01 } },
+];
+
+test('squat excludes a lunge by the height difference between knees', () => {
+  const lunge = summarize(loweringWithGap([.2, .4, .45, .45, .4, .3]), exercises.squat);
+  assert.equal(lunge.repetitions.length, 0);
+  assert.deepEqual(lunge.excluded, [{ start: 0, end: 1.2, reason: 'lunge_detected' }]);
+});
+
+test('squat still counts with oblique knees, a one-frame jump, or a hidden far knee', () => {
+  for (const gaps of [[.1, .15, .15, .12], [.05, .5, .05, .05], [null, null, null, null]]) {
+    assert.equal(summarize(loweringWithGap(gaps), exercises.squat).repetitions.length, 1, String(gaps));
+  }
 });

@@ -1,5 +1,5 @@
 import {
-  compareWorkoutSets, dayKey, eventsWithRepetition, formatSetEquipment, importDraft, listImportedIds, listWorkouts,
+  compareWorkoutSets, dayKey, eventMessage, eventsWithRepetition, exerciseLabel, formatSetEquipment, importDraft, listImportedIds, listWorkouts,
   markImported, nextSetCue, pendingImports, validDay, workoutsCsv,
 } from './workout-records.js';
 
@@ -104,7 +104,7 @@ export function mountHistory(root, { onExit, currentReportId, onReview, api, onL
     actions.hidden = true;
     const form = article.insertBefore(document.createElement('form'), actions.nextSibling);
     form.className = 'record-edit';
-    form.setAttribute('aria-label', `${record.day} ${record.exercise} 기록 수정`);
+    form.setAttribute('aria-label', `${record.day} ${exerciseLabel(record.exercise)} 기록 수정`);
     const dayLabel = form.appendChild(document.createElement('label'));
     dayLabel.append('운동 날짜 ');
     const dayInput = dayLabel.appendChild(document.createElement('input'));
@@ -179,7 +179,7 @@ export function mountHistory(root, { onExit, currentReportId, onReview, api, onL
         day = updated.day;
         monthInput.value = day.slice(0, 7);
         renderAll();
-        statusLine.textContent = `${updated.day} ${updated.exercise} 기록을 수정했습니다.`;
+        statusLine.textContent = `${updated.day} ${exerciseLabel(updated.exercise)} 기록을 수정했습니다.`;
         report.querySelector('h3')?.focus();
       } catch (error) {
         if (error.status === 401) {
@@ -199,7 +199,7 @@ export function mountHistory(root, { onExit, currentReportId, onReview, api, onL
   // 확인을 받은 뒤 서버에서 삭제합니다. 삭제한 기록은 되돌릴 수 없습니다.
   async function removeRecord(record, button) {
     if (busy) return;
-    if (!window.confirm(`${record.day} ${record.exercise} 기록을 삭제할까요? 삭제한 기록은 되돌릴 수 없습니다.`)) return;
+    if (!window.confirm(`${record.day} ${exerciseLabel(record.exercise)} 기록을 삭제할까요? 삭제한 기록은 되돌릴 수 없습니다.`)) return;
     busy = true;
     button.disabled = true;
     statusLine.textContent = '기록을 삭제하는 중입니다.';
@@ -217,7 +217,7 @@ export function mountHistory(root, { onExit, currentReportId, onReview, api, onL
     busy = false;
     records = records.filter(item => item.id !== record.id);
     renderAll();
-    statusLine.textContent = `${record.day} ${record.exercise} 기록을 삭제했습니다.`;
+    statusLine.textContent = `${record.day} ${exerciseLabel(record.exercise)} 기록을 삭제했습니다.`;
     report.querySelector('h3')?.focus();
   }
 
@@ -240,7 +240,7 @@ export function mountHistory(root, { onExit, currentReportId, onReview, api, onL
       const article = report.appendChild(document.createElement('article'));
       article.className = 'history-record';
       const header = article.appendChild(document.createElement('h3'));
-      header.textContent = `${record.exercise} · ${record.source}`;
+      header.textContent = `${exerciseLabel(record.exercise)} · ${record.source}`;
       const info = article.appendChild(document.createElement('p'));
       info.className = 'hint';
       const plan = record.targetSets ? ` · 목표 ${record.targetSets}세트 × ${record.targetReps}회` : '';
@@ -250,12 +250,12 @@ export function mountHistory(root, { onExit, currentReportId, onReview, api, onL
       const edit = actions.appendChild(document.createElement('button'));
       edit.type = 'button';
       edit.textContent = '수정';
-      edit.setAttribute('aria-label', `${record.exercise} 기록 수정`);
+      edit.setAttribute('aria-label', `${exerciseLabel(record.exercise)} 기록 수정`);
       edit.addEventListener('click', () => openEditor(article, record, actions));
       const remove = actions.appendChild(document.createElement('button'));
       remove.type = 'button';
       remove.textContent = '삭제';
-      remove.setAttribute('aria-label', `${record.exercise} 기록 삭제`);
+      remove.setAttribute('aria-label', `${exerciseLabel(record.exercise)} 기록 삭제`);
       remove.addEventListener('click', () => removeRecord(record, remove));
       const canReview = record.id === currentReportId();
       if (record.source === '영상 분석' && !canReview) {
@@ -280,7 +280,7 @@ export function mountHistory(root, { onExit, currentReportId, onReview, api, onL
           const end = Number.isFinite(event.end) ? `${event.end.toFixed(2)}초` : '';
           const timing = event.kind === '완료 반복' && end
             ? `${start} · 완료 판정 ${end}` : [start, end].filter(Boolean).join('–');
-          item.textContent = [event.repetition && `${event.repetition}회차`, timing, event.kind, event.message]
+          item.textContent = [event.repetition && `${event.repetition}회차`, timing, event.kind, eventMessage(event)]
             .filter(Boolean).join(' · ');
           const time = event.peak ?? event.start;
           if (canReview && Number.isFinite(time)) {

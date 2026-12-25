@@ -146,3 +146,9 @@ test('a completed repetition is stored with rounded metrics and without unmeasur
   assert.match(csv, /"정규화 깊이","상체 기울기\(°\)"/);
   assert.match(csv, /"0.170","31.3"/);
 });
+
+test('records saved under the old exercise names compare as the same exercise', () => {
+  const record = (id, day, exercise) => ({ id, day, exercise, source: '영상 분석', sets: [{ count: 3, events: [] }] });
+  const comparisons = compareWorkoutSets([record('old', '2026-12-01', '글루트 브리지'), record('new', '2026-12-02', '힙 브리지')]);
+  assert.equal(comparisons.get('new')[0].previous.day, '2026-12-01');
+});

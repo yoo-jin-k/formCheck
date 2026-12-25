@@ -54,13 +54,13 @@ test('does not count incomplete, too fast, or very small movements', () => {
 test('losing required points breaks the repetition and records the gap', () => {
   const result = summarize([
     frame(0, .4), frame(.25, .49),
-    frame(.5, null, null, '가림'), frame(.75, null, null, '가림'),
-    frame(1, null, null, '사람 미검출'), frame(1.25, .4),
+    frame(.5, null, null, 'joints_hidden'), frame(.75, null, null, 'joints_hidden'),
+    frame(1, null, null, 'no_person'), frame(1.25, .4),
   ]);
   assert.deepEqual(result.repetitions, []);
   assert.deepEqual(result.excluded, [
-    { start: .5, end: .75, reason: '가림' },
-    { start: 1, end: 1, reason: '사람 미검출' },
+    { start: .5, end: .75, reason: 'joints_hidden' },
+    { start: 1, end: 1, reason: 'no_person' },
   ]);
 });
 

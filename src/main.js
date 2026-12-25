@@ -1,6 +1,7 @@
 import './style.scss';
 import { summarize } from './squat.js';
 import { exercises } from './exercises.js';
+import { holdReason, holdReasonLabel, joinHoldReasons } from './hold-reasons.js';
 import { drawPose } from './overlay.js';
 import { mountLiveMode } from './live-mode.js';
 import { mountHistory } from './workout-history.js';
@@ -271,7 +272,7 @@ function showResult({ repetitions, excluded }, exercise) {
       events: [
         ...repetitions.map(rep => repetitionEvent(rep)),
         ...groups.map(gap => ({
-          kind: '판단 보류', start: gap.start, end: gap.end, message: gap.reasons.join(' / '),
+          kind: '판단 보류', start: gap.start, end: gap.end, message: joinHoldReasons(gap.reasons),
         })),
       ].sort((a, b) => a.start - b.start),
     }],
@@ -359,12 +360,12 @@ function showResult({ repetitions, excluded }, exercise) {
     title.textContent = '다시 볼 구간';
     const reasons = callout.appendChild(document.createElement('p'));
     reasons.className = 'hint';
-    reasons.textContent = review.reasons.join(' / ');
+    reasons.textContent = holdReasonLabel(joinHoldReasons(review.reasons));
     const guide = callout.appendChild(document.createElement('p'));
     guide.className = 'hint';
-    if (review.reasons.includes('여러 사람 감지')) {
+    if (review.reasons.includes(holdReason.multiplePeople)) {
       guide.textContent = '다시 찍을 때는 운동하는 사람 한 명만 화면에 들어오게 해주세요.';
-    } else if (review.reasons.includes('몸통 방향 추정 불안정')) {
+    } else if (review.reasons.includes(holdReason.torsoFlipped)) {
       guide.textContent = '다시 찍을 때는 가장 높게 섰을 때도 머리 위와 발 아래에 여백이 남도록 카메라를 두세요.';
     } else {
       guide.textContent = get('guide').textContent;
@@ -385,7 +386,7 @@ function showResult({ repetitions, excluded }, exercise) {
     for (const { start, end, reasons } of groups) {
       const item = list.appendChild(document.createElement('li'));
       const button = item.appendChild(document.createElement('button'));
-      button.textContent = `${seconds(start)}–${seconds(end)} · ${reasons.join(' / ')}`;
+      button.textContent = `${seconds(start)}–${seconds(end)} · ${holdReasonLabel(joinHoldReasons(reasons))}`;
       button.addEventListener('click', () => { video.currentTime = start; });
     }
   }
@@ -441,7 +442,7 @@ analyze.addEventListener('click', async () => {
           signal.throwIfAborted();
           recovered = pose.retrySquatFrame(retryDetector, padded, frameCanvas, video.currentTime, exercise, previousPose);
         }
-        sample = recovered ?? { time: sample.time, angle: null, reason: '몸통 방향 추정 불안정' };
+        sample = recovered ?? { time: sample.time, angle: null, reason: holdReason.torsoFlipped };
       }
       if (!sample.reason) previousPose = sample.pose;
       samples.push(sample);

@@ -22,11 +22,11 @@ test('live side view uses visible shoulder, hip, knee and ankle when face and to
 });
 
 test('live mode holds when measurement is missing or the torso estimate is inverted', () => {
-  const missing = { pose: [], angle: null, position: null, reason: '필수 관절 가림·잘림 또는 낮은 신뢰도' };
+  const missing = { pose: [], angle: null, position: null, reason: 'joints_hidden' };
   assert.equal(validateLiveFrame(missing, false).reason, missing.reason);
   const invalid = validateLiveFrame({ pose: [], angle: 160, position: {}, reason: null }, true);
   assert.equal(invalid.position, null);
-  assert.match(invalid.reason, /몸통 방향/);
+  assert.equal(invalid.reason, 'torso_flipped');
 });
 
 test('live candidate filter keeps a second person with visible torso landmarks', () => {
