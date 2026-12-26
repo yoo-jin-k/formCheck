@@ -59,6 +59,8 @@ export function exerciseName({ exercise, loadKg }: Pick<WorkoutPlan, 'exercise' 
 // 코드가 없는 예전 기록은 이름 끝 글자로 판단합니다.
 export function isRecordOf(exercise: ExerciseKey, recordName: string, recordKey?: string): boolean {
   if (recordKey) return recordKey === exercise;
+  // 사이드 플랭크 이름도 플랭크로 끝나므로 코드가 없는 기록은 먼저 구분합니다.
+  if (recordName.endsWith(exerciseInfo.sideplank.recordSuffix)) return exercise === 'sideplank';
   return recordName.endsWith(exerciseInfo[exercise].recordSuffix);
 }
 

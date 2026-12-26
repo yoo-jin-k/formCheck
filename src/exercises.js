@@ -224,6 +224,8 @@ function bridgeHeight(pose, width, height) {
     hipY: shoulder.y - hip.y,
     span, angle,
     ready: Math.abs(hip.y - shoulder.y) <= span * .15 && kneeAngle <= 135,
+    // 어깨보다 골반이 어깨와 발목 간 거리의 5% 이상 높으면 이미 상승 중일 수 있어 정지를 확인합니다.
+    elevated: shoulder.y - hip.y >= span * .05,
   };
 }
 
@@ -269,7 +271,7 @@ function overheadPress(pose, width, height) {
   const upright = (torsoLean(shoulder, hip, width, height) ?? 90) <= pressLean;
   // 집계기는 hipY와 span으로 움직임의 크기를 잽니다. 여기서는 높이 대신 손 높이를 넣어, 밀어 올린 만큼 깊이가 커집니다.
   return {
-    hipY: lift, span: 1, angle, lift,
+    hipY: lift, span: 1, angle, lift, hipX: hip.x, pelvisY: hip.y,
     ready: upright && lift >= rackedLift[0] && lift <= rackedLift[1] && angle <= rackedElbow,
   };
 }
@@ -277,7 +279,11 @@ function overheadPress(pose, width, height) {
 // 플랭크의 몸이 곧은지 봅니다. 어깨-골반-발목 각도, 어깨-발목 선이 수평선과 이루는 기울기, 골반이 그 선에서 벗어난 방향을 잽니다.
 // 처짐(sag)은 어깨-발목 선에서 골반까지의 거리를 선 길이로 나눈 값이고, 아래로 처지면 +, 위로 솟으면 -입니다.
 function plankLine(pose, width, height) {
-  const points = mostVisibleSide(pose, [[11, 23, 25, 27], [12, 24, 26, 28]]);
+  return bodyLine(mostVisibleSide(pose, [[11, 23, 25, 27], [12, 24, 26, 28]]), width, height);
+}
+
+// 일반 플랭크는 잘 보이는 쪽, 사이드 플랭크는 지지하는 쪽의 관절을 사용합니다.
+function bodyLine(points, width, height) {
   if (!points) return null;
   const [shoulder, hip, knee, ankle] = points;
   const angle = angleBetween(shoulder, hip, ankle, width, height);
@@ -312,6 +318,95 @@ function plankFault(position) {
   if (position.angle < plankBody) return position.sag > 0 ? holdReason.hipsSagging : holdReason.hipsPiked;
   return null;
 }
+
+// 정면 영상에서 양손 중 낮은 손과 양발이 함께 열린 만큼만 계수기에 전달합니다.
+function jumpingJack(pose, width, height) {
+  if (![11, 12, 23, 24, 27, 28].every(i => jointVisible(pose?.[i]))) return null;
+  // 점프 정점에서 손목만 화면 위로 높이의 1~4% 벗어납니다. 5% 이내이고 같은 팔꿈치도 어깨 위에 보일 때만 허용합니다.
+  for (const side of [11, 12]) {
+    const wrist = pose[side + 4];
+    const elbow = pose[side + 2];
+    if (!jointVisible(wrist) && !(wrist?.y < 0 && wrist.y >= -.05 &&
+        jointVisible({ ...wrist, y: 0 }) && jointVisible(elbow) && elbow.y < pose[side].y)) return null;
+  }
+  const hips = Math.abs(pose[23].x - pose[24].x) * width;
+  const torso = (pose[23].y + pose[24].y - pose[11].y - pose[12].y) * height / 2;
+  // 골반 폭이 몸통 높이의 20% 미만이면 옆모습에 가까워 발 간격 비율을 신뢰하기 어렵습니다.
+  if (torso <= 0 || hips < torso * .2) return null;
+  const hands = [11, 12].map(i => (pose[i].y - pose[i + 4].y) * height / torso);
+  const spread = Math.abs(pose[27].x - pose[28].x) * width / hips;
+  const angles = [11, 12].map(i => angleBetween(pose[i + 12], pose[i], pose[i + 4], width, height));
+  if (angles.includes(null)) return null;
+  // 발을 모은 착지에서도 발목 간격이 골반 폭의 1.23배로 보여 1.3배까지 허용합니다.
+  // 발만 모은 경우를 거르도록 양손도 어깨 아래로 몸통 길이의 25% 이상 내려와야 합니다.
+  const ready = Math.max(...hands) <= -.25 && spread <= 1.3;
+  // 어깨 위 몸통 길이의 55%를 머리 높이로 보고, 발목 간격이 골반 폭의 2배가 되면 완전히 열린 1입니다.
+  const opening = Math.min(Math.min(...hands) / .55, (spread - 1.2) / .8);
+  return { ready, hipY: Math.max(0, opening), span: 1, angle: Math.min(...angles) };
+}
+
+// 측면에서 발을 붙이고 무릎을 세운 자세만 추적해 일어서거나 걷는 구간은 끊습니다.
+function situp(pose, width, height) {
+  const points = mostVisibleSide(pose, [[11, 23, 25, 27], [12, 24, 26, 28]]);
+  if (!points) return null;
+  const [shoulder, hip, knee, ankle] = points;
+  const fold = angleBetween(shoulder, hip, knee, width, height);
+  const bend = angleBetween(hip, knee, ankle, width, height);
+  const dx = (hip.x - shoulder.x) * width;
+  const dy = (hip.y - shoulder.y) * height;
+  const torso = Math.hypot(dx, dy);
+  // 무릎이 골반 위에 있어야 합니다. 비스듬히 찍으면 누워도 발목이 골반보다 몸통 길이의 40~57% 아래에 보여 60%까지 허용합니다.
+  if (fold === null || bend === null || knee.y >= hip.y ||
+      Math.abs(hip.y - ankle.y) * height > torso * .6) return null;
+  // 바닥 기준 각도(도)는 영상 비율을 복원해 잽니다. 등을 내려도 어깨가 들려 28도까지 보이는 구간이 있어 30도까지 복귀로 봅니다.
+  const angle = Math.atan2(dy, Math.abs(dx)) * 180 / Math.PI;
+  // 등을 대며 다리를 펴면 무릎이 160도 이상으로 보입니다. 누운 구간에서만 허용하고 올라올 때는 굽힘을 다시 확인합니다.
+  if (angle > 30 && bend > 145) return null;
+  // 상체가 55도 이상인데 고관절이 100도보다 펴져 있으면 다리 쪽으로 접은 자세가 아닙니다.
+  if (angle >= 55 && fold > 100) return null;
+  // 연속 반복에서 상체를 세운 정점이 56~57도인 경우도 있어 55도를 기준으로 삼고 짧은 크런치는 제외합니다.
+  return { angle, ready: angle <= 30, hipY: Math.max(0, angle - 30), span: 25, hipX: hip.x };
+}
+
+// 옆으로 버틸 때는 아래쪽 어깨와 골반, 같은 쪽 다리와 지지 팔을 확인합니다.
+function sidePlank(pose, width, height) {
+  if (![11, 12, 23, 24].every(i => jointVisible(pose?.[i]))) return null;
+  const side = pose[11].y > pose[12].y ? 0 : 1;
+  const points = mostVisibleSide(pose, [[11, 23, 25, 27].map(i => i + side)]);
+  if (!points) return null;
+  const [shoulder, hip, knee, ankle] = points;
+  const line = bodyLine(points, width, height);
+  if (!line) return null;
+  const length = Math.hypot((shoulder.x - ankle.x) * width, (shoulder.y - ankle.y) * height);
+  // 어깨와 골반의 세로 간격은 전신 선 길이의 8%, 4% 이상이고 가로 오차보다 커야 엎드린 자세와 구별됩니다.
+  function stacked(lower, upper, ratio) {
+    const gap = (lower.y - upper.y) * height;
+    return gap >= length * ratio && gap > Math.abs(lower.x - upper.x) * width;
+  }
+  const upright = stacked(shoulder, pose[12 - side], .08) && stacked(hip, pose[24 - side], .04);
+  const arm = [pose[13 + side], pose[15 + side]].filter(jointVisible);
+  if (!arm.length) return null;
+  // 팔꿈치나 손목이 어깨 아래 전신 길이의 10% 이상, 좌우 18% 이내이고 발목과 같은 바닥 높이(오차 12%)인지 봅니다.
+  const onFloor = point => (point.y - shoulder.y) * height >= length * .1 &&
+    Math.abs(point.x - shoulder.x) * width <= length * .18 &&
+    Math.abs(point.y - ankle.y) * height <= length * .12;
+  // 위쪽 팔도 같은 지점에서 바닥을 받치면 한 팔 지지로 보지 않습니다. 위쪽 팔은 가려질 수 있습니다.
+  const otherArm = [pose[14 - side], pose[16 - side]].filter(jointVisible);
+  const supported = arm.some(onFloor) && !otherArm.some(onFloor);
+  // 무릎을 바닥에 대고 발만 든 경우를 거르기 위해 무릎이 발목보다 전신 길이의 4% 넘게 낮아지는지 봅니다.
+  const kneeDown = (knee.y - ankle.y) * height > length * .04;
+  // 계수기 형식의 위치와 길이도 영상 높이 대비 실제 비율로 전달합니다.
+  const position = { ...line, hipY: hip.y, span: length / height, upright, supported, kneeDown };
+  return { ...position, ready: sideFault(position) === null };
+}
+
+// 몸통과 무릎 각도는 기존 플랭크의 기준과 보류 문구를 공유합니다.
+function sideFault(position) {
+  if (!position?.upright || !position.supported || position.tilt > plankTilt) return holdReason.sideSupport;
+  if (position.kneeDown) return holdReason.kneesBent;
+  return plankFault(position);
+}
+
 
 // 기준 발끝에서 크게 벗어난 움직임은 카프 레이즈의 정상 복귀 후보에서 제외합니다.
 function plantedToe(current, baseline) {
@@ -409,23 +504,32 @@ export const exercises = {
     readySeconds: .25,
     // 손 높이 기준(몸통 길이)으로 약 10%입니다. 바를 받친 채 숨을 고르면 손이 이 정도 흔들립니다.
     stillRange: .1,
+    // 바를 집어 올리며 손이 어깨 아래를 통과할 때 기준을 잡으면 이후 복귀 높이가 너무 낮아집니다.
+    requireStableVideoStart: true,
     // 바를 머리 위로 올린 순간 모델이 몸을 위아래로 뒤집어 잡거나 손목을 놓치는 일이 있습니다(옆모습 공개 영상 3개, 한 번에 0.3~0.7초).
     // 기본값(0.35초)으로는 그때마다 반복을 놓쳐 실시간 방식이 13개 중 8개를 맞혔고, 0.75초로 늘리자 10개를 맞혔습니다. 1.5초까지 늘려도 같았습니다.
     holdSeconds: .75,
+    // 손목 가림이나 일시적인 다인 검출을 같은 시간 범위에서 보류합니다.
+    maxGap: .75,
+    // 뒤로 사람이 지나가는 동안 측정은 보류하고, 전후 골반이 화면 너비와 높이의 10% 안에 머문 경우에만 잇습니다.
+    reconnectMultiple: true,
+    canReconnect: (before, after) => Math.abs(before.hipX - after.hipX) < .1 &&
+      Math.abs(before.pelvisY - after.pelvisY) < .1,
   },
   pushup: {
     ...names.pushup,
     name: '푸시업',
     measure: pushupDepth,
+    trackFromReady: true,
     // 엎드린 몸은 어깨와 골반 높이가 비슷해, 선 운동처럼 몸통이 거꾸로 잡혔는지 따지지 않고 누운 사람만 따라갑니다.
     lying: true,
     // 팔을 편 하이 플랭크에서 화면에 보이는 구간의 정렬을 확인합니다.
     isStanding: ({ position }) => position.ready,
     readyCue: '팔을 펴고 몸을 곧게 편 채 잠시 멈춰 주세요.',
     deeperCue: '첫 반복보다 깊이 내려갔어요. 같은 깊이가 목표라면 이제 밀어 올리세요.',
-    // 쉬지 않고 이어 하면 팔을 편 자세가 0.3~0.5초뿐이라 기본 0.5초로는 시작하지 못했습니다(공개 영상 2개).
+    // 연속 동작에서는 팔을 편 채 높이가 안정된 구간이 초당 8장 중 두 장(0.125초 간격)에 그치기도 합니다.
     // 팔꿈치가 굽혀진 하강 구간은 준비 시간에 포함하지 않습니다.
-    readySeconds: .25,
+    readySeconds: .125,
     // 초당 8장 기준으로 최대 세 장이 빠져도 이어 갑니다. 수직 이동은 푸시업 동작에 포함되므로
     // 어깨와 골반의 가로 이동량만 화면 너비로 정규화한 값으로 비교합니다.
     maxGap: .5,
@@ -486,6 +590,10 @@ export const exercises = {
     peakLabel: '최고점',
     guide: '측면에서 어깨와 발목이 보이게 촬영하세요. 무릎을 굽히고 엉덩이를 바닥에 내려놓은 자세에서 시작해주세요.',
     measure: bridgeHeight,
+    requireStableVideoStart: true,
+    // 골반이 높게 보이는 촬영 각도에서도 두 장 사이 높이 변화가 기준 길이의 3.5% 이내면 시작합니다.
+    videoReadySeconds: position => position.elevated ? .125 : 0,
+    stillRange: .035,
     canReturn: position => position.ready,
     assess: position => position.angle >= 155 ? 'within' : 'outside',
     depthLabel: position => position.angle >= 155
@@ -507,14 +615,50 @@ export const exercises = {
     measure: heelHeight,
     minimumDepth: .18,
     // 뒤꿈치 관절은 내려놓은 뒤에도 발 길이의 4~9%만큼 흔들려 기본 복귀 기준(3.5%)에 닿지 못하는 일이 잦았습니다.
-    // 최고점 높이의 20% 안으로 내려오면 복귀로 봅니다. 옆모습 공개 영상 4개에서 실시간 방식 16회 중 14회를 세던 것이 16회 모두로 늘었습니다.
-    remainingDepth: .2,
+    // 연속 상승 사이 뒤꿈치가 발 길이의 10% 정도 떠 보여도 최고 상승량의 30% 이내이고 발끝이 고정되면 복귀로 봅니다.
+    remainingDepth: .3,
     canStart: plantedToe,
     canReturn: (position, baseline) => position.ready && plantedToe(position, baseline),
     assess: () => 'within',
     depthLabel: () => '뒤꿈치 상승과 복귀 확인',
   },
   // 반복 대신 몸을 곧게 편 채 버틴 시간(초)을 셉니다. 집계는 hold-coach.js가 맡고, count에는 버틴 초가 들어갑니다.
+  jumpingjack: {
+    name: '점핑잭', peakLabel: '최대 벌림', angleLabel: '팔 벌림', countOnly: true, measure: jumpingJack,
+    guide: '정면에서 양손을 머리 위까지 올려도 손과 발이 보이게 촬영하세요.',
+    readyCue: '팔을 내리고 양발을 모아 주세요.',
+    isStanding: ({ position }) => position.ready,
+    canReturn: position => position.ready,
+    // 연속 점프에서는 닫힌 자세가 한 프레임뿐이어도 양손과 양발을 함께 확인할 수 있습니다.
+    readySeconds: 0,
+    // 손과 발이 함께 완전히 열린 무차원 깊이 1을 요구합니다.
+    minimumDepth: 1,
+    // 한 번에 0.6~1.5초인 빠른 동작이라 초당 8장 영상에서 열림과 복귀 사이 두 간격(0.25초)까지 허용합니다.
+    minimumDuration: .25,
+  },
+  situp: {
+    name: '윗몸일으키기', peakLabel: '최대 들림', angleLabel: '상체 들림', countOnly: true, measure: situp,
+    lying: true, seated: situp,
+    guide: '측면에서 어깨와 무릎, 발목이 보이게 촬영하세요. 무릎을 세우고 누운 자세에서 시작하세요.',
+    readyCue: '무릎을 세우고 등을 바닥에 내려 주세요.',
+    isStanding: ({ position }) => position.ready,
+    canReturn: position => position.ready,
+    // 연속 동작의 첫 장부터 상체가 올라갈 수 있어 누운 자세 한 장으로 시작합니다.
+    readySeconds: 0,
+    // 상체를 접을 때 두 장까지 가려져도 골반이 화면 너비의 10% 안에 있으면 이어 갑니다.
+    maxGap: .375,
+    canReconnect: (before, after) => Math.abs(before.hipX - after.hipX) < .1,
+    // 누운 범위에서 상체를 55도까지 세운 비율 1을 채워야 합니다.
+    minimumDepth: 1,
+  },
+  sideplank: {
+    name: '사이드 플랭크', angleLabel: '몸 일직선', hold: true, lying: true, countOnly: true,
+    guide: '가슴이 카메라를 향하도록 옆으로 돌아 한 팔로 짚고 어깨부터 발목까지 곧게 펴 주세요.',
+    readyCue: '한쪽 팔로 바닥을 짚고 옆으로 몸을 곧게 펴 주세요.',
+    measure: sidePlank, fault: sideFault,
+    // 정적인 버티기에서 잠깐 가려진 관절은 기존 플랭크처럼 1초까지 이어서 봅니다.
+    holdSeconds: 1,
+  },
   plank: {
     name: '플랭크',
     hold: true,

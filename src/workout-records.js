@@ -76,7 +76,19 @@ export function markImported(storage, ids) {
 // 브라우저 기록을 서버 기록 형식으로 옮깁니다. 원래 ID와 저장 시각을 유지해 같은 날짜 안의 순서를 보존합니다.
 export function importDraft(record) {
   const { id, createdAt, day, exercise, source, targetSets, targetReps, sets } = record;
-  return { id, createdAt, day, exercise, source, targetSets, targetReps, sets };
+  // 새 맨몸 운동은 이름과 함께 종목 코드를 보냅니다. 기존 기록의 전송 형식은 유지합니다.
+  return { id, createdAt, day, exercise, ...bodyweightCode(record.exerciseKey), source, targetSets, targetReps, sets };
+}
+
+// 앱 동기화와 웹 영상 저장에 동일한 종목 코드를 사용합니다.
+export function bodyweightCode(key) {
+  return ['jumpingjack', 'situp', 'sideplank'].includes(key) ? { exerciseKey: key } : {};
+}
+
+// 코드가 없던 기록도 종목 이름으로 초 단위를 복원합니다.
+export function isTimedRecord(record) {
+  return record.exerciseKey ? ['sideplank', 'plank'].includes(record.exerciseKey)
+    : ['사이드 플랭크', '플랭크'].includes(record.exercise);
 }
 
 // 완료 반복 하나를 저장 형식으로 바꿉니다. 영상 분석과 실시간 코칭이 같은 형식을 쓰도록 이 함수만 사용합니다.
@@ -163,16 +175,20 @@ export function nextSetCue({ current, previous }) {
 
 // 세트 요약과 관찰을 CSV로 내보냅니다. 완료 판정 시각과 경고 구간 종료는 별도 열을 사용합니다.
 export function workoutsCsv(records) {
+  const timed = records.some(isTimedRecord);
   const rows = [[
-    '날짜', '운동', '입력', '목표 세트', '목표 반복', '세트', '완료 반복',
+    '날짜', '운동', '입력', '목표 세트', timed ? '목표(회 또는 초)' : '목표 반복', '세트', timed ? '완료(회 또는 초)' : '완료 반복',
     '구분', '시작(초)', '구간 종료(초)', '최저·최고점(초)', '관절 각도(°)', '안내', '회차', '완료 판정 시각(초)',
     '장비', '총 중량(kg)', '정규화 깊이', '상체 기울기(°)',
   ]];
+  // 버티기 기록이 섞이면 기존 열 순서를 유지하고 행 끝에 단위를 표시합니다.
+  if (timed) rows[0].push('단위');
   for (const record of records) {
+    const unit = timed ? [isTimedRecord(record) ? '초' : '회'] : [];
     for (const [index, set] of record.sets.entries()) {
       const base = [record.day, exerciseLabel(record.exercise), record.source, record.targetSets, record.targetReps, index + 1, set.count];
       const equipment = [set.equipment, Number.isFinite(set.loadKg) ? set.loadKg : ''];
-      rows.push([...base, '세트 요약', '', '', '', '', '', '', '', ...equipment, '', '']);
+      rows.push([...base, '세트 요약', '', '', '', '', '', '', '', ...equipment, '', '', ...unit]);
       for (const event of eventsWithRepetition(set.events ?? [])) {
         const seconds = time => Number.isFinite(time) ? time.toFixed(2) : '';
         const completed = event.kind === '완료 반복';
@@ -182,7 +198,7 @@ export function workoutsCsv(records) {
           completed ? seconds(event.end) : '',
           ...equipment,
           Number.isFinite(event.depth) ? event.depth.toFixed(3) : '',
-          Number.isFinite(event.torsoLean) ? event.torsoLean.toFixed(1) : '',
+          Number.isFinite(event.torsoLean) ? event.torsoLean.toFixed(1) : '', ...unit,
         ]);
       }
     }

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exercises } from '../src/exercises.js';
 import { createLiveCoach } from '../src/live-coach.js';
-import { measurePose } from '../src/pose-frame.js';
+import { frameFromCandidates, measurePose } from '../src/pose-frame.js';
+import { summarize } from '../src/squat.js';
 
 const width = 1000;
 const height = 1000;
@@ -76,4 +77,27 @@ test('press starts after a brief stable rack and counts the first lift', () => {
   coach.push(frame(.5, lockout));
   coach.push(frame(.75, lockout));
   assert.equal(coach.push(frame(1, racked())).count, 1);
+});
+
+test('영상 프레스는 안정된 준비 뒤 짧은 손목 가림만 이어 셉니다', () => {
+  const start = [0, .125, .25].map(time => frame(time, racked()));
+  const peak = frame(.625, lockout);
+  const hidden = frame(.75, racked(0));
+  const finish = frame(1, racked());
+  const count = frames => summarize(frames, exercises.press).repetitions.length;
+  assert.equal(count([...start, peak, hidden, finish]), 1);
+  assert.equal(count([start[0], peak, finish]), 0);
+  assert.equal(count([...start, peak, hidden, frame(1.5, racked())]), 0);
+});
+
+test('프레스는 두 사람이 보이는 동안 보류하고 골반 위치가 같을 때만 잇습니다', () => {
+  const rule = exercises.press;
+  const gap = frameFromCandidates([lockout, racked()], width, height, .75, rule);
+  assert.equal(gap.angle, null);
+  const frames = [0, .125, .25].map(time => frame(time, racked()));
+  frames.push(frame(.625, lockout), gap);
+  const finish = pose => summarize([...frames, frame(1, pose)], rule).repetitions.length;
+  assert.equal(finish(racked()), 1);
+  const moved = racked().map(point => ({ ...point, y: point.y + .15 }));
+  assert.equal(finish(moved), 0);
 });

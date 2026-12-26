@@ -41,6 +41,7 @@ export function formatDuration(seconds: number): string {
 
 // 끝까지 세지 못한 경우 무엇을 바꿔 찍으면 되는지 알립니다.
 const unmeasuredTip = {
+  front: '정면에서 양손을 머리 위로 올려도 손과 발이 모두 보이는 영상이 필요해요.',
   standing: '몸 옆면이 머리부터 발끝까지 보이고, 시작할 때 똑바로 서 있는 장면이 있어야 세요.',
   lying: '누운 몸과 팔이 보이고, 시작할 때 팔을 편 채 잠시 멈춘 장면이 있어야 세요.',
   floor: '바닥에 있는 몸의 옆면이 머리부터 발끝까지 보이고, 시작 자세로 잠시 멈춘 장면이 있어야 세요.',

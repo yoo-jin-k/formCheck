@@ -14,12 +14,12 @@ export function measurePose(pose, width, height, time, exercise) {
 }
 
 // 인물 후보가 정확히 한 명일 때만 운동 규칙으로 평가합니다. 없거나 여러 명이면 보류 사유만 담습니다.
-// 사람이 잠깐 사라진 경우는 운동 규칙이 이어 붙이기를 허용할 때만 회복 가능한 누락으로 봅니다.
+// 한 명을 특정하지 못하면 측정을 보류하고 운동별로 허용한 누락만 이어 갑니다.
 export function frameFromCandidates(candidates, width, height, time, exercise) {
   if (candidates.length !== 1) {
     return {
       time, angle: null, reason: candidates.length ? holdReason.multiplePeople : exercise.missingReason ?? holdReason.noPerson,
-      recoverable: !candidates.length && Boolean(exercise.canReconnect),
+      recoverable: candidates.length ? Boolean(exercise.reconnectMultiple) : Boolean(exercise.canReconnect),
     };
   }
   return measurePose(candidates[0], width, height, time, exercise);

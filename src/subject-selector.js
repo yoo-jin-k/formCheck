@@ -34,7 +34,7 @@ function describe(pose, width, height) {
   const hip = middle(23, 24);
   const across = Math.abs(shoulder.x - hip.x);
   const down = Math.abs(shoulder.y - hip.y);
-  return { pose, x: hip.x, y: hip.y, size: Math.hypot(across, down), lying: across > down * lyingSlope };
+  return { pose, width, height, x: hip.x, y: hip.y, size: Math.hypot(across, down), lying: across > down * lyingSlope };
 }
 
 // 세트를 시작할 때 하나 만들고 프레임마다 select를 부릅니다.
@@ -48,6 +48,9 @@ export function createSubjectSelector(exercise) {
   function follow(person, time) {
     // 몸이 거꾸로 추정된 프레임은 골반 위치가 틀리므로, 사람만 돌려주고 따라가는 위치는 그대로 둡니다.
     if (!exercise?.lying && invertedTorso(person)) return [person.pose];
+    // 바닥에 들어오는 중의 잘린 자세를 먼저 고정하면 실제 준비 위치가 달라 첫 하강을 놓칩니다.
+    // 준비 전에도 화면에는 후보를 전달하고, 팔을 편 자세를 확인한 뒤부터 위치를 고정합니다.
+    if (!subject && exercise?.trackFromReady && !exercise.measure(person.pose, person.width, person.height)?.ready) return [person.pose];
     subject = person;
     seenAt = time;
     smallest = Math.min(smallest ?? person.size, person.size);
@@ -75,7 +78,9 @@ export function createSubjectSelector(exercise) {
   // searching은 세트를 시작하기 전입니다. 이때는 매번 가장 큰 사람을 다시 골라, 먼저 잡힌 뒷사람을 따라가지 않게 합니다.
   function select(landmarks, width, height, time, { searching = false } = {}) {
     if (searching || (subject && (time - seenAt > forgetSeconds || time < seenAt))) reset();
-    const everyone = landmarks.map(pose => describe(pose, width, height)).filter(person => person.size > 0 && (!exercise?.lying || person.lying));
+    // 윗몸일으키기에서 상체가 수직이 되어도 골반과 무릎이 바닥 운동 조건을 만족하면 추적합니다.
+    const everyone = landmarks.map(pose => describe(pose, width, height)).filter(person =>
+      person.size > 0 && (!exercise?.lying || person.lying || exercise.seated?.(person.pose, width, height)));
     const visible = new Set(filterLivePoseCandidates(landmarks));
     const people = everyone.filter(person => visible.has(person.pose));
     if (!subject) return choose(people, time);

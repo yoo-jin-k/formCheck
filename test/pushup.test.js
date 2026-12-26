@@ -4,6 +4,7 @@ import { exercises } from '../src/exercises.js';
 import { createLiveCoach } from '../src/live-coach.js';
 import { measurePose } from '../src/pose-frame.js';
 import { summarize } from '../src/squat.js';
+import { createSubjectSelector } from '../src/subject-selector.js';
 
 // 정사각형 화면에서 손목은 고정하고 어깨와 골반을 함께 내립니다.
 // 실제 영상 좌표를 쓰지 않고 화면 경계와 관절 신뢰도를 각각 바꿉니다.
@@ -101,4 +102,26 @@ test('짧은 관절 누락 뒤 어깨와 골반의 가로 위치가 가까울 �
   assert.equal(count(1, { shoulderX: .55 }), 0);
   assert.equal(count(1, { hipX: .45 }), 0);
   assert.equal(count(1, {}, false), 0);
+});
+
+test('실시간 푸시업은 팔을 편 두 프레임으로 준비하고 복귀할 때 셉니다', () => {
+  const coach = createLiveCoach(exercises.pushup);
+  for (const [index, low] of [false, false, true, true, true, true, false].entries()) {
+    coach.push(measurePose(sidePose({ low }), 800, 800, index / 8, exercises.pushup));
+  }
+  assert.equal(coach.report().count, 1);
+});
+
+test('푸시업 준비 전에 보인 낮은 자세에 추적 위치를 고정하지 않습니다', () => {
+  const selector = createSubjectSelector(exercises.pushup);
+  const select = (time, pose) => {
+    pose[12] = pose[11];
+    pose[24] = pose[23];
+    return selector.select([pose], 800, 800, time);
+  };
+  const low = sidePose({ low: true, mirror: true });
+  const ready = sidePose();
+  assert.deepEqual(select(0, low), [low]);
+  assert.deepEqual(select(.125, ready), [ready]);
+  assert.deepEqual(select(.25, low), []);
 });

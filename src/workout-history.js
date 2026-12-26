@@ -1,10 +1,10 @@
 import {
-  compareWorkoutSets, dayKey, eventMessage, eventsWithRepetition, exerciseLabel, formatSetEquipment, importDraft, listImportedIds, listWorkouts,
+  compareWorkoutSets, dayKey, eventMessage, eventsWithRepetition, exerciseLabel, formatSetEquipment, importDraft, isTimedRecord, listImportedIds, listWorkouts,
   markImported, nextSetCue, pendingImports, validDay, workoutsCsv,
 } from './workout-records.js';
 
 // 이전 세트와 이번 세트에서 비교할 수 있는 항목과 다음 운동 안내를 표시합니다.
-function renderComparison(detail, comparison) {
+function renderComparison(detail, comparison, hold) {
   const { previous, current } = comparison;
   const section = detail.appendChild(document.createElement('div'));
   section.className = 'set-comparison';
@@ -21,7 +21,7 @@ function renderComparison(detail, comparison) {
     const body = table.createTBody();
     for (const [label, key, unit] of [
       ['장비·총 중량', 'equipment', ''],
-      ['완료 반복', 'count', '회'],
+      hold ? ['버틴 시간', 'count', '초'] : ['완료 반복', 'count', '회'],
       ['깊이 경고', 'warnings', '건'],
       ['판단 보류', 'holds', '건'],
     ]) {
@@ -39,7 +39,7 @@ function renderComparison(detail, comparison) {
   } else {
     section.appendChild(document.createElement('p')).textContent = '같은 운동·분석 방식으로 저장한 이전 세트가 없습니다.';
   }
-  const cue = nextSetCue(comparison);
+  const cue = hold ? '' : nextSetCue(comparison);
   if (cue) section.appendChild(document.createElement('p')).textContent = cue;
 }
 
@@ -243,7 +243,9 @@ export function mountHistory(root, { onExit, currentReportId, onReview, api, onL
       header.textContent = `${exerciseLabel(record.exercise)} · ${record.source}`;
       const info = article.appendChild(document.createElement('p'));
       info.className = 'hint';
-      const plan = record.targetSets ? ` · 목표 ${record.targetSets}세트 × ${record.targetReps}회` : '';
+      const hold = isTimedRecord(record);
+      const unit = hold ? '초' : '회';
+      const plan = record.targetSets ? ` · 목표 ${record.targetSets}세트 × ${record.targetReps}${unit}` : '';
       info.textContent = `${record.sets.length}세트${plan}`;
       const actions = article.appendChild(document.createElement('div'));
       actions.className = 'actions record-actions';
@@ -268,11 +270,11 @@ export function mountHistory(root, { onExit, currentReportId, onReview, api, onL
         detail.className = 'gap-list';
         const events = eventsWithRepetition(set.events ?? []);
         const warnings = events.filter(event => event.kind === '깊이 경고').length;
-        const count = set.count === null ? '집계 불가' : `완료 ${set.count}회`;
+        const count = set.count === null ? '집계 불가' : `완료 ${set.count}${unit}`;
         const equipment = set.equipment ? ` · ${formatSetEquipment(set)}` : '';
         detail.appendChild(document.createElement('summary')).textContent =
           `${index + 1}세트 · ${count}${equipment}${record.source === '실시간 코칭' ? ` · 깊이 경고 ${warnings}건` : ''}`;
-        renderComparison(detail, comparisons.get(record.id)[index]);
+        renderComparison(detail, comparisons.get(record.id)[index], hold);
         const list = detail.appendChild(document.createElement('ul'));
         for (const event of events) {
           const item = list.appendChild(document.createElement('li'));

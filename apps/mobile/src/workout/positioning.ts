@@ -30,7 +30,7 @@ function isSideView({ pose }: PoseFrame, aspect: number): boolean {
 }
 
 // 머리 위 여백과 옆으로 서기는 안내만 하고 시작을 막지 않습니다. 시작 조건은 공용 판정 코드(live-coach.js)가 정합니다.
-export function positioningChecks(frame: PoseFrame | null, aspect: number): PositioningCheck[] {
+export function positioningChecks(frame: PoseFrame | null, aspect: number, front = false): PositioningCheck[] {
   const reason = frame?.reason;
   const onePerson = Boolean(frame) && reason !== holdReason.noPerson && reason !== holdReason.multiplePeople;
   // 다리 위치를 짐작한 프레임은 몸 전체가 보인 것이 아닙니다.
@@ -42,7 +42,8 @@ export function positioningChecks(frame: PoseFrame | null, aspect: number): Posi
   return [
     { key: 'body', passed: wholeBody, label: wholeBody ? '몸 전체가 보여요' : bodyGuide },
     { key: 'person', passed: onePerson, label: onePerson ? '운동하는 사람을 찾았어요' : '다른 사람보다 카메라에 가까이 서 주세요' },
-    { key: 'side', passed: side, label: side ? '옆으로 잘 서 있어요' : '옆으로 서 주세요' },
+    front ? { key: 'front', passed: Boolean(jointsVisible && frame?.position?.ready), label: '정면을 보고 팔을 내린 채 양발을 모아 주세요' }
+      : { key: 'side', passed: side, label: side ? '옆으로 잘 서 있어요' : '옆으로 서 주세요' },
   ];
 }
 

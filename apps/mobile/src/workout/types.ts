@@ -4,7 +4,7 @@
 export type Equipment = '맨몸' | '바벨' | '덤벨';
 
 // 실시간으로 셀 수 있는 운동입니다. 공용 판정 코드(exercises.js)와 서버의 종목 코드가 같습니다.
-export type ExerciseKey = 'squat' | 'deadlift' | 'bench' | 'press' | 'pushup' | 'lunge' | 'bridge' | 'calf' | 'plank';
+export type ExerciseKey = 'squat' | 'deadlift' | 'bench' | 'press' | 'pushup' | 'lunge' | 'bridge' | 'calf' | 'plank' | 'jumpingjack' | 'situp' | 'sideplank';
 
 export type WorkoutPlan = {
   exercise: ExerciseKey;

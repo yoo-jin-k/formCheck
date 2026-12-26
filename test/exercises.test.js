@@ -142,6 +142,12 @@ test('floor bridge uses hip lift relative to the shoulder and waits for the hips
   const raised = makePose(.59);
   assert.equal(ground.ready, true);
   assert.equal(raised.ready, false);
+  // 골반이 이미 올라가고 있으면 제외하고 같은 높이에서 멈춘 경우에만 시작합니다.
+  const elevated = makePose(.67);
+  const cycle = [sample(0, elevated), sample(.5, raised), sample(1, ground)];
+  assert.equal(summarize(cycle, exercises.bridge).repetitions.length, 0);
+  cycle.splice(1, 0, sample(.125, elevated));
+  assert.equal(summarize(cycle, exercises.bridge).repetitions.length, 1);
   const frames = [sample(0, ground), sample(.5, raised)];
   assert.equal(summarize(frames, exercises.bridge).repetitions.length, 0);
   assert.equal(summarize([...frames, sample(1, ground)], exercises.bridge).repetitions.length, 1);
@@ -160,6 +166,9 @@ test('calf raises count heel movement with a planted toe', () => {
   const flat = measure(.81);
   const raised = measure(.74);
   const base = [sample(0, flat), sample(.5, raised)];
+  // 최고 상승량의 약 26%까지 내리면 복귀하고 43%가 남으면 아직 복귀하지 않았습니다.
+  assert.equal(summarize([...base, sample(1, measure(.792))], exercises.calf).repetitions.length, 1);
+  assert.equal(summarize([...base, sample(1, measure(.78))], exercises.calf).repetitions.length, 0);
   assert.equal(summarize([...base, sample(1, flat)], exercises.calf).repetitions.length, 1);
   assert.equal(summarize([sample(0, flat), sample(.5, measure(.74, .75)), sample(1, flat)], exercises.calf).repetitions.length, 0);
   // 내려놓은 뒤에도 뒤꿈치 관절이 조금 떠 보이는 경우(최고점의 약 15%)도 복귀로 셉니다.

@@ -11,6 +11,7 @@ import type { PositioningCheck } from '../../../workout/positioning';
 const textScale = maxTextScale.panel;
 
 const guides: Record<CameraSetup, { title: string; caption: string }> = {
+  front: { title: '정면을 보고 양발을 모아 주세요', caption: '팔을 내리고 멈추면 3초 뒤 자동으로 시작해요.' },
   standing: { title: '전신을 화면에 맞춰 주세요', caption: '똑바로 서 있으면 3초 뒤 자동으로 시작해요.' },
   // 바를 든 채 기다리지 않도록 카운트다운 없이 시작합니다(session.ts).
   lying: { title: '누운 몸과 팔을 화면에 맞춰 주세요', caption: '바를 잡고 팔을 펴면 바로 세기 시작해요.' },

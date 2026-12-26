@@ -13,6 +13,7 @@ import BenchDiagram from './BenchDiagram';
 import SetupDiagram from './SetupDiagram';
 
 const tips: Record<CameraSetup, string[]> = {
+  front: ['휴대폰을 허리 높이에 세워 주세요', '카메라 정면에 서 주세요', '팔을 내리고 양발을 모아 시작하세요'],
   standing: [
     '휴대폰을 허리 높이에 세워 주세요',
     '몸의 옆면이 화면에 보이게 서 주세요',
@@ -50,7 +51,7 @@ export default function CameraGuideScreen({ navigation, route }: RootScreenProps
       header={<TopBar title="촬영 준비" onLeadingPress={navigation.goBack} />}
       footer={<Button label="확인했어요" onPress={confirm} />}
     >
-      {setup === 'lying' ? <BenchDiagram /> : <SetupDiagram floor={setup === 'floor'} />}
+      {setup === 'lying' ? <BenchDiagram /> : setup === 'front' ? null : <SetupDiagram floor={setup === 'floor'} />}
       <View style={styles.tips}>
         {items.map((tip, index) => (
           <View key={tip} style={styles.tip}>

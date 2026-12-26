@@ -1,11 +1,12 @@
 import './style.scss';
+import { createHoldCoach } from './hold-coach.js';
 import { summarize } from './squat.js';
 import { exercises } from './exercises.js';
 import { holdReason, holdReasonLabel, joinHoldReasons } from './hold-reasons.js';
 import { drawPose } from './overlay.js';
 import { mountLiveMode } from './live-mode.js';
 import { mountHistory } from './workout-history.js';
-import { dayKey, repetitionEvent } from './workout-records.js';
+import { bodyweightCode, dayKey, repetitionEvent } from './workout-records.js';
 import { createApiClient } from './api-client.js';
 import { mountAuthDialog } from './auth-dialog.js';
 import { displayPoseStatus, playbackPoseStatus } from './pose-status.js';
@@ -261,16 +262,18 @@ function clearResult() {
 }
 
 // 완료 반복과 판단 보류를 화면에 표시하고, 캘린더에 저장할 결과 초안을 구성합니다.
-function showResult({ repetitions, excluded }, exercise) {
+function showResult({ repetitions, excluded, secondsHeld }, exercise) {
+  const count = exercise.hold ? secondsHeld : frames.some(frame => !frame.reason) ? repetitions.length : null;
+  get('results-title').textContent = exercise.hold ? '버티기 결과' : '반복 결과';
   const groups = mergeExcluded(excluded, sampleInterval);
-  const hasMeasurements = frames.some(frame => !frame.reason);
   fileReport = {
     source: '영상 분석',
     exercise: exerciseInput.selectedOptions[0].textContent,
+    ...bodyweightCode(exerciseInput.value),
     sets: [{
-      count: hasMeasurements ? repetitions.length : null,
+      count,
       events: [
-        ...repetitions.map(rep => repetitionEvent(rep)),
+        ...repetitions.map(rep => repetitionEvent(exercise.countOnly ? { ...rep, depth: undefined } : rep)),
         ...groups.map(gap => ({
           kind: '판단 보류', start: gap.start, end: gap.end, message: joinHoldReasons(gap.reasons),
         })),
@@ -281,12 +284,15 @@ function showResult({ repetitions, excluded }, exercise) {
   fileRecordDay.disabled = false;
   fileRecordDay.value = dayKey();
   filePoseStatus.hidden = false;
-  const totalExcluded = frames.filter(frame => frame.reason).reduce(
-    (total, frame) => total + Math.min(sampleInterval, video.duration - frame.time), 0);
+  // 버티기에서는 관절 누락뿐 아니라 자세 이탈로 멈춘 구간도 포함합니다.
+  const totalExcluded = exercise.hold
+    ? groups.reduce((sum, group) => sum + Math.min(video.duration, group.end + sampleInterval) - group.start, 0)
+    : frames.filter(frame => frame.reason).reduce(
+      (total, frame) => total + Math.min(sampleInterval, video.duration - frame.time), 0);
   const stats = document.createElement('dl');
   stats.className = 'report-stats';
   for (const [label, value, warning] of [
-    ['완료 반복', hasMeasurements ? `${repetitions.length}회` : '판단 불가', false],
+    [exercise.hold ? '버틴 시간' : '완료 반복', count === null ? '판단 불가' : `${count}${exercise.hold ? '초' : '회'}`, false],
     ['판단 보류', totalExcluded ? `약 ${totalExcluded.toFixed(1)}초` : '없음', totalExcluded > 0],
   ]) {
     const group = stats.appendChild(document.createElement('div'));
@@ -337,12 +343,12 @@ function showResult({ repetitions, excluded }, exercise) {
       row.insertCell().textContent = seconds(start);
       row.insertCell().textContent = seconds(end);
       row.insertCell().textContent = minimum === null ? '판단 보류' : `${Math.round(minimum)}°`;
-      row.insertCell().textContent = feedback;
+      row.insertCell().textContent = feedback ?? '';
       reportRows.push({ row, button, start, end, bottom, feedback, assessment: repetitions[index].assessment });
     }
     scroll.append(table);
     result.append(scroll);
-  } else {
+  } else if (!exercise.hold) {
     const hint = document.createElement('p');
     hint.className = 'hint';
     hint.textContent = '기준을 충족한 완료 반복이 없습니다.';
@@ -449,7 +455,16 @@ analyze.addEventListener('click', async () => {
       progress.value = time / duration;
     }
     frames = samples;
-    showResult(summarize(samples, exercise), exercise);
+    if (exercise.hold) {
+      // 버티기 영상도 앱과 같은 준비 시간과 자세 이탈 기준을 적용합니다.
+      const coach = createHoldCoach(exercise);
+      for (const sample of samples) coach.push(sample);
+      const { count, events } = coach.report();
+      const excluded = events.map(({ start, end, message }) => ({ start, end, reason: message }));
+      showResult({ repetitions: [], excluded, secondsHeld: count }, exercise);
+    } else {
+      showResult(summarize(samples, exercise), exercise);
+    }
     video.currentTime = 0;
     renderPlayback();
     status.textContent = '분석을 완료했습니다. 결과를 선택해 해당 위치로 이동할 수 있습니다.';

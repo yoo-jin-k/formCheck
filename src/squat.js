@@ -200,7 +200,7 @@ export function createRepetitionTracker(rule = {}) {
       const descended = attempt.depth >= (rule.minimumDepth ?? requiredDepth) || rule.shallowCycle?.(attempt, standing);
       if (attempt.mistaken) {
         excluded.push({ start: attempt.start, end: time, reason: attempt.mistaken });
-      } else if (descended && time - attempt.start >= minimumDuration && squatted()) {
+      } else if (descended && time - attempt.start >= (rule.minimumDuration ?? minimumDuration) && squatted()) {
         const { start, bottom, minimum, lowest, aligned } = attempt;
         // 최저점에서 다리가 가려졌으면 무릎 각도와 깊이 평가는 알 수 없으므로 뺍니다.
         const hidden = Boolean(lowest.legEstimated);
@@ -270,7 +270,7 @@ export function createRepetitionTracker(rule = {}) {
       return undefined;
     }
     const depth = settled.depth - (position.hipY - previous.hipY) / previous.span;
-    if (!bent || depth < (rule.minimumDepth ?? requiredDepth) || time - settled.start < minimumDuration) return undefined;
+    if (!bent || depth < (rule.minimumDepth ?? requiredDepth) || time - settled.start < (rule.minimumDuration ?? minimumDuration)) return undefined;
     const minimum = settled.lowest.legEstimated ? null : settled.minimum;
     const repetition = { start: settled.start, bottom: settled.bottom, minimum, end: time, depth };
     if (settled.lowest.torsoLean !== undefined) repetition.torsoLean = settled.lowest.torsoLean;
@@ -288,6 +288,21 @@ export function createRepetitionTracker(rule = {}) {
 
 export function summarize(frames, rule = {}) {
   const tracker = createRepetitionTracker(rule);
-  for (const frame of frames) tracker.push(frame);
+  // 영상에서 새 기준이 필요할 때만 실시간과 같은 시간(초)과 몸통 대비 이동 범위로 정지를 확인합니다.
+  let ready;
+  for (const frame of frames) {
+    if (rule.requireStableVideoStart && !tracker.baseline()) {
+      const { position, time } = frame;
+      if (!position?.ready) {
+        ready = undefined;
+        if (position) continue;
+      } else {
+        if (!ready || Math.abs(position.hipY - ready.position.hipY) > position.span * rule.stillRange) ready = frame;
+        if (time - ready.time < (rule.videoReadySeconds?.(position) ?? rule.readySeconds)) continue;
+        ready = undefined;
+      }
+    }
+    tracker.push(frame);
+  }
   return tracker.result();
 }

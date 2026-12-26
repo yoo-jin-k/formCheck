@@ -15,6 +15,7 @@ export const holdReason = {
   hipsSagging: 'hips_sagging',
   hipsPiked: 'hips_piked',
   kneesBent: 'knees_bent',
+  sideSupport: 'side_support',
   notPlank: 'not_plank',
 };
 
@@ -91,6 +92,12 @@ const guides = {
     title: '무릎이 굽었어요',
     description: '무릎을 펴고 발끝으로 버텨 주세요. 그동안은 시간을 멈춰요.',
     voice: '무릎을 펴 주세요',
+  },
+  side_support: {
+    label: '옆으로 버티는 자세가 아님',
+    title: '한 팔로 바닥을 짚어 주세요',
+    description: '어깨와 골반이 위아래로 포개지게 옆으로 돌아 주세요.',
+    voice: '옆으로 돌아 한 팔로 짚어 주세요',
   },
   not_plank: {
     label: '엎드린 자세가 아님',

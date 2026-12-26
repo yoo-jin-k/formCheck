@@ -27,7 +27,7 @@ type ExerciseInfo = {
 };
 
 // standing은 서서 옆모습, lying은 벤치에 누운 모습, floor는 바닥에 엎드리거나 누운 옆모습입니다.
-export type CameraSetup = 'standing' | 'lying' | 'floor';
+export type CameraSetup = 'standing' | 'front' | 'lying' | 'floor';
 
 export const exerciseInfo: Record<ExerciseKey, ExerciseInfo> = {
   squat: { title: '백스쿼트', recordSuffix: '스쿼트', angleLabel: '무릎 각도', showsTorsoLean: true, cameraSetup: 'standing', load: 'barbell' },
@@ -66,6 +66,28 @@ export const exerciseInfo: Record<ExerciseKey, ExerciseInfo> = {
     startPose: { passed: '엉덩이를 바닥에 내렸어요', guide: '무릎을 세우고 엉덩이를 바닥에 내려 주세요' },
   },
   calf: { title: '카프 레이즈', recordSuffix: '카프 레이즈', angleLabel: '발목 각도', showsTorsoLean: false, cameraSetup: 'standing', load: 'dumbbell' },
+  jumpingjack: {
+    title: '점핑잭', recordSuffix: '점핑잭', angleLabel: '팔 벌림 각도', showsTorsoLean: false, cameraSetup: 'front', load: 'bodyweight',
+    cameraTip: '양팔을 벌리고 뛰어도 손과 발이 잘리지 않게 여백을 두세요',
+    countOnlyNotice: {
+      title: '양손과 발이 함께 움직여야 세요',
+      description: '정면을 보고 양발을 모아 시작하세요. 두 손을 머리 위로 올리며 발을 벌렸다가 팔을 내리며 발을 모으면 1회예요.',
+    },
+  },
+  situp: {
+    title: '윗몸일으키기', recordSuffix: '윗몸일으키기', angleLabel: '상체 들림 각도', showsTorsoLean: false, cameraSetup: 'floor', load: 'bodyweight',
+    startPose: { passed: '등을 바닥에 내렸어요', guide: '무릎을 세우고 바닥에 누워 주세요' },
+    cameraTip: '옆에서 어깨와 골반, 무릎, 발목이 일어날 때도 보이게 해 주세요',
+    countOnlyNotice: {
+      title: '상체를 세웠다가 누우면 1회예요',
+      description: '발과 엉덩이를 바닥에 두세요. 어깨만 조금 드는 크런치는 세지 않아요.',
+    },
+  },
+  sideplank: {
+    title: '사이드 플랭크', recordSuffix: '사이드 플랭크', angleLabel: '몸 일직선 각도', showsTorsoLean: false, cameraSetup: 'floor', load: 'bodyweight', hold: true,
+    startPose: { passed: '옆으로 몸을 곧게 폈어요', guide: '한쪽 아래팔이나 손으로 짚고 무릎과 몸을 곧게 펴 주세요' },
+    cameraTip: '가슴이 카메라를 향하도록 옆으로 돌아 한 팔로 짚고 골반이 처지지 않게 해 주세요',
+  },
   plank: {
     title: '플랭크', recordSuffix: '플랭크', angleLabel: '몸 일직선 각도', showsTorsoLean: false, cameraSetup: 'floor', load: 'bodyweight', hold: true,
     startPose: { passed: '몸을 곧게 폈어요', guide: '바닥을 짚고 머리부터 발끝까지 곧게 펴 주세요' },

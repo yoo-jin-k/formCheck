@@ -12,6 +12,7 @@ export const saveVoiceMode = (mode: VoiceMode) => save(storage, mode);
 
 // 서서 하는 운동은 처음부터 쓰던 이름을 그대로 써서, 이미 숨긴 안내가 다시 나오지 않게 합니다.
 const guideHiddenKeys: Record<CameraSetup, string> = {
+  front: 'formcheck.camera-guide-hidden.front.v1',
   standing: 'formcheck.camera-guide-hidden.v1',
   lying: 'formcheck.camera-guide-hidden.lying.v1',
   floor: 'formcheck.camera-guide-hidden.floor.v1',

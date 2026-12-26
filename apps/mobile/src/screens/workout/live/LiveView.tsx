@@ -87,7 +87,7 @@ function LivePanel({ plan, state, frame, cameraFailure, onRetryCamera, onPause, 
     const { cameraSetup: setup, startPose } = exerciseInfo[plan.exercise];
     const checks = setup === 'lying' ? lyingChecks(data)
       : setup === 'floor' && startPose ? floorChecks(data, startPose)
-        : positioningChecks(data, frame ? frame.width / frame.height : 1);
+        : positioningChecks(data, frame ? frame.width / frame.height : 1, setup === 'front');
     return <PositioningPanel setup={setup} checks={checks} />;
   }
   if (phase === 'paused') {
